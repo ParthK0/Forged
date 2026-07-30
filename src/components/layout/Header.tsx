@@ -15,31 +15,10 @@ interface ScoreResponse {
   };
 }
 
+import { useForgedData } from "@/context/ForgedDataContext";
+
 export default function Header() {
-  const [scoreData, setScoreData] = useState<ScoreResponse>({
-    score: 0,
-    bestStreak: 0,
-  });
-
-  const fetchScore = () => {
-    fetch("/api/score")
-      .then((res) => res.json())
-      .then((data) => {
-        if (data && typeof data.score === "number") {
-          if (data.score > scoreData.score && scoreData.score > 0) {
-            soundManager.playScoreTick();
-          }
-          setScoreData(data);
-        }
-      })
-      .catch(() => {});
-  };
-
-  useEffect(() => {
-    fetchScore();
-    const interval = setInterval(fetchScore, 8000);
-    return () => clearInterval(interval);
-  }, []);
+  const { scoreData } = useForgedData();
 
   return (
     <header className="header">

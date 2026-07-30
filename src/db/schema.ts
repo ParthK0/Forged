@@ -46,6 +46,10 @@ export const tasks = pgTable("tasks", {
   title: text("title").notNull(),
   lifeArea: text("life_area").notNull().default("coding"),
   type: text("type").notNull().default("task"),
+  taskScope: text("task_scope").notNull().default("daily"), // yearly | monthly | daily
+  yearScope: text("year_scope"), // 3rd-year | 4th-year
+  deadlineType: text("deadline_type").default("by"), // by = complete BY date | on = complete ON date
+  monthScope: text("month_scope"), // YYYY-MM format for monthly habits
   dueDate: text("due_date"), // YYYY-MM-DD
   scheduledTime: text("scheduled_time"), // HH:MM
   estimatedDuration: integer("estimated_duration"), // minutes

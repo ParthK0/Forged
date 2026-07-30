@@ -4,6 +4,10 @@ export interface TaskRecord {
   title: string;
   lifeArea: string;
   type: string;
+  taskScope: string; // yearly | monthly | daily
+  yearScope: string | null; // 3rd-year | 4th-year
+  deadlineType: string | null; // by | on
+  monthScope: string | null; // YYYY-MM
   dueDate: string | null;
   scheduledTime: string | null;
   estimatedDuration: number | null;

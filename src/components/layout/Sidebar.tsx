@@ -13,6 +13,7 @@ import {
   Volume2,
   VolumeX,
   Plus,
+  Milestone,
 } from "lucide-react";
 import { useState } from "react";
 import { soundManager } from "@/lib/sounds";
@@ -20,7 +21,8 @@ import { soundManager } from "@/lib/sounds";
 const navItems = [
   { name: "Today Focus", path: "/", icon: CheckSquare },
   { name: "Calendar", path: "/calendar", icon: Calendar },
-  { name: "Monthly Plan", path: "/monthly-plan", icon: CalendarDays },
+  { name: "Monthly Habits", path: "/monthly-plan", icon: CalendarDays },
+  { name: "Yearly Goals", path: "/yearly", icon: Milestone },
   { name: "Analytics", path: "/analytics", icon: BarChart3 },
   { name: "Visual Goals", path: "/goals", icon: Target },
   { name: "Flow Boards", path: "/boards", icon: Layout },
@@ -47,12 +49,24 @@ export default function Sidebar() {
   return (
     <aside className="sidebar">
       {/* Brand Header */}
-      <div className="sidebar-logo">
+      <div className="sidebar-logo" style={{ display: "flex", alignItems: "center", gap: "0.85rem" }}>
+        <img
+          src="/logo.png"
+          alt="Forged Brand Logo"
+          style={{
+            width: "42px",
+            height: "42px",
+            borderRadius: "10px",
+            objectFit: "cover",
+            border: "1px solid rgba(173, 198, 255, 0.4)",
+            boxShadow: "0 0 15px rgba(77, 142, 255, 0.35)",
+          }}
+        />
         <div>
           <div className="sidebar-logo-text">[forged]</div>
           <div
             style={{
-              fontSize: "0.68rem",
+              fontSize: "0.65rem",
               fontWeight: 700,
               color: "var(--text-muted)",
               letterSpacing: "0.15em",

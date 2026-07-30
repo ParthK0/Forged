@@ -81,4 +81,25 @@ export async function initDb() {
   }
 
   console.log("✅ All database tables created/verified successfully.");
+
+  // Migration: Add scheduler columns to tasks table
+  const migrations = [
+    `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS task_scope TEXT NOT NULL DEFAULT 'daily';`,
+    `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS year_scope TEXT;`,
+    `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS deadline_type TEXT DEFAULT 'by';`,
+    `ALTER TABLE tasks ADD COLUMN IF NOT EXISTS month_scope TEXT;`,
+  ];
+
+  for (const migration of migrations) {
+    try {
+      await db.execute(sql.raw(migration));
+    } catch (e: any) {
+      // Ignore "column already exists" errors
+      if (!e?.message?.includes("already exists")) {
+        console.error("Migration error:", e);
+      }
+    }
+  }
+
+  console.log("✅ Schema migrations applied successfully.");
 }

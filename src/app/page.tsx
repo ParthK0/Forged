@@ -67,9 +67,10 @@ const CATEGORIES: LifeCategory[] = [
   },
 ];
 
+import { useForgedData } from "@/context/ForgedDataContext";
+
 export default function TodayPage() {
-  const [tasksList, setTasksList] = useState<TaskRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { tasks: tasksList, taskTree, loading, refreshData: loadTasks } = useForgedData();
   const [floatingXPs, setFloatingXPs] = useState<{ id: string; text: string; x: number; y: number }[]>([]);
 
   // Modals
@@ -77,25 +78,7 @@ export default function TodayPage() {
   const [editingTask, setEditingTask] = useState<TaskRecord | null>(null);
   const [parentForSubtask, setParentForSubtask] = useState<TaskRecord | null>(null);
 
-  const loadTasks = async () => {
-    try {
-      const res = await fetch("/api/tasks");
-      const data = await res.json();
-      if (Array.isArray(data)) setTasksList(data);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
 
-  useEffect(() => {
-    loadTasks();
-  }, []);
-
-  const taskTree = useMemo(() => {
-    return buildTaskTree(tasksList);
-  }, [tasksList]);
 
   // Active top-level tasks (uncompleted)
   const activeTasks = useMemo(() => {

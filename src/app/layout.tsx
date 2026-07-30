@@ -2,10 +2,15 @@ import "@/styles/globals.css";
 import Sidebar from "@/components/layout/Sidebar";
 import Header from "@/components/layout/Header";
 import CmdKQuickAdd from "@/components/layout/CmdKQuickAdd";
+import { ForgedDataProvider } from "@/context/ForgedDataContext";
 
 export const metadata = {
   title: "Forged — Personal Productivity & Visual Task Decomposition",
   description: "High-performance productivity app with hierarchical task trees, visual roadmap, and sound engine.",
+  icons: {
+    icon: "/logo.png",
+    apple: "/logo.png",
+  },
 };
 
 export default function RootLayout({
@@ -16,14 +21,16 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        <div className="app-shell">
-          <Sidebar />
-          <div className="main-content">
-            <Header />
-            <main className="page-container">{children}</main>
+        <ForgedDataProvider>
+          <div className="app-shell">
+            <Sidebar />
+            <div className="main-content">
+              <Header />
+              <main className="page-container">{children}</main>
+            </div>
           </div>
-        </div>
-        <CmdKQuickAdd />
+          <CmdKQuickAdd />
+        </ForgedDataProvider>
       </body>
     </html>
   );
