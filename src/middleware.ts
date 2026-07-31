@@ -81,20 +81,23 @@ export function middleware(req: NextRequest) {
     }
   }
 
-  // Allow login page and auth endpoint
+  // Auth session check
+  const session = req.cookies.get("forged_session");
+  const isSkipAuth = process.env.SKIP_AUTH === "true";
+  const isAuthenticated = isSkipAuth || isValidSession(session?.value);
+
+  // If already authenticated and visiting /login, redirect to main page /
+  if (isAuthenticated && pathname === "/login") {
+    const homeUrl = new URL("/", req.url);
+    return NextResponse.redirect(homeUrl);
+  }
+
+  // Allow login page and auth API endpoint for unauthenticated users
   if (pathname === "/login" || pathname === "/api/auth") {
     return NextResponse.next();
   }
 
-  // Optional PIN bypass check
-  if (process.env.SKIP_AUTH === "true") {
-    return NextResponse.next();
-  }
-
-  // Auth session check
-  const session = req.cookies.get("forged_session");
-  const isAuthenticated = isValidSession(session?.value);
-
+  // Gate unauthenticated requests
   if (!isAuthenticated) {
     if (pathname.startsWith("/api/")) {
       return NextResponse.json(

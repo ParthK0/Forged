@@ -25,8 +25,7 @@ export default function LoginPage() {
       const data = await res.json();
 
       if (res.ok && data.success) {
-        router.push("/");
-        router.refresh();
+        window.location.href = "/";
       } else {
         setError(data.error || "Invalid PIN. Default PIN is 1234.");
       }
