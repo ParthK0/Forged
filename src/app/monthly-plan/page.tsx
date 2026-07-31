@@ -10,10 +10,19 @@ import {
   Calendar,
   Percent,
   CheckCircle2,
+  Edit3,
+  Trash2,
+  Lock,
+  Activity,
+  TrendingUp,
+  FileText,
 } from "lucide-react";
 import { soundManager } from "@/lib/sounds";
 import { TaskRecord } from "@/lib/task-tree";
 import TaskFormModal from "@/components/tasks/TaskFormModal";
+import ConfirmDialog from "@/components/ConfirmDialog";
+import TimeLogSidebar from "@/components/TimeLogSidebar";
+import NotesSidebar from "@/components/NotesSidebar";
 
 const AREA_COLORS: Record<string, string> = {
   coding: "#4ae176",
@@ -26,28 +35,53 @@ const AREA_COLORS: Record<string, string> = {
   creative: "#f59e0b",
 };
 
+const MONTH_NAMES_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTH_NAMES_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
 export default function MonthlyPlanPage() {
   const [monthlyTasks, setMonthlyTasks] = useState<TaskRecord[]>([]);
   const [completionMap, setCompletionMap] = useState<Record<string, string[]>>({});
+  const [timeLogMap, setTimeLogMap] = useState<Record<string, Record<string, number>>>({});
   const [stats, setStats] = useState({ overallPercent: 0, todayPercent: 0, totalTasks: 0, daysInMonth: 31, daysSoFar: 1 });
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  // Month tabs
-  const [selectedMonth, setSelectedMonth] = useState(
-    new Date().toISOString().substring(0, 7)
-  );
+  // Edit & Delete habit state
+  const [editingHabit, setEditingHabit] = useState<TaskRecord | null>(null);
+  const [habitToDelete, setHabitToDelete] = useState<TaskRecord | null>(null);
 
-  // Generate tabs: previous months + current month
+  // Time log sidebar state
+  const [sidebarTask, setSidebarTask] = useState<{ task: TaskRecord; dateStr: string } | null>(null);
+
+  // Notes sidebar drawer state
+  const [isNotesOpen, setIsNotesOpen] = useState(false);
+
+  // Selected Month (YYYY-MM) using local time
+  const [selectedMonth, setSelectedMonth] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  });
+
+  // Generate EXACTLY 5 tabs centered around selectedMonth (2 past, selected in center, 2 future)
   const monthTabs = useMemo(() => {
     const tabs: string[] = [];
-    const now = new Date();
-    for (let i = 5; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      tabs.push(d.toISOString().substring(0, 7));
+    const [y, m] = selectedMonth.split("-").map(Number);
+    for (let i = -2; i <= 2; i++) {
+      const d = new Date(y, m - 1 + i, 1);
+      const yearStr = d.getFullYear();
+      const monthStr = String(d.getMonth() + 1).padStart(2, "0");
+      tabs.push(`${yearStr}-${monthStr}`);
     }
     return tabs;
-  }, []);
+  }, [selectedMonth]);
+
+  const navigateMonth = (offset: number) => {
+    const [y, m] = selectedMonth.split("-").map(Number);
+    const d = new Date(y, m - 1 + offset, 1);
+    const yearStr = d.getFullYear();
+    const monthStr = String(d.getMonth() + 1).padStart(2, "0");
+    setSelectedMonth(`${yearStr}-${monthStr}`);
+  };
 
   const loadGrid = async (month: string) => {
     setLoading(true);
@@ -56,6 +90,7 @@ export default function MonthlyPlanPage() {
       const data = await res.json();
       if (data.tasks) setMonthlyTasks(data.tasks);
       if (data.completions) setCompletionMap(data.completions);
+      if (data.timeLogs) setTimeLogMap(data.timeLogs);
       if (data.stats) setStats(data.stats);
     } catch (err) {
       console.error(err);
@@ -68,44 +103,181 @@ export default function MonthlyPlanPage() {
     loadGrid(selectedMonth);
   }, [selectedMonth]);
 
-  // Parse month
+  // Parse month locally
   const [yearStr, monthStr] = selectedMonth.split("-");
   const year = parseInt(yearStr);
   const monthIdx = parseInt(monthStr) - 1;
   const daysInMonth = new Date(year, monthIdx + 1, 0).getDate();
-  const todayStr = new Date().toISOString().split("T")[0];
-  const monthLabel = new Date(year, monthIdx).toLocaleString("default", { month: "long", year: "numeric" });
 
-  const handleToggleCompletion = async (taskId: string, dateStr: string) => {
-    soundManager.playClick();
+  const nowObj = new Date();
+  const todayStr = `${nowObj.getFullYear()}-${String(nowObj.getMonth() + 1).padStart(2, "0")}-${String(nowObj.getDate()).padStart(2, "0")}`;
+  const currentMonthStr = `${nowObj.getFullYear()}-${String(nowObj.getMonth() + 1).padStart(2, "0")}`;
+
+  const isFutureMonth = selectedMonth > currentMonthStr;
+  const isCurrentMonth = selectedMonth === currentMonthStr;
+  const monthLabel = `${MONTH_NAMES_LONG[monthIdx]} ${year}`;
+
+  // Compute daily completion rates for the activity graph
+  const dailyActivityData = useMemo(() => {
+    return Array.from({ length: daysInMonth }).map((_, i) => {
+      const dayNum = i + 1;
+      const dayStr = `${selectedMonth}-${String(dayNum).padStart(2, "0")}`;
+      const isFuture = dayStr > todayStr;
+      const isToday = dayStr === todayStr;
+
+      let completedCount = 0;
+      let activeHabitsCount = 0;
+
+      monthlyTasks.forEach((task) => {
+        let startDay = 1;
+        if (task.createdAt) {
+          const cDate = new Date(task.createdAt);
+          const cYear = cDate.getFullYear();
+          const cMonth = String(cDate.getMonth() + 1).padStart(2, "0");
+          const cKey = `${cYear}-${cMonth}`;
+
+          if (cKey === selectedMonth) {
+            startDay = cDate.getDate();
+          } else if (cKey > selectedMonth) {
+            startDay = 999;
+          }
+        }
+
+        if (dayNum >= startDay) {
+          activeHabitsCount++;
+          const completions = completionMap[task.id] || [];
+          if (completions.includes(dayStr)) {
+            completedCount++;
+          }
+        }
+      });
+
+      const percentage = activeHabitsCount > 0 ? Math.round((completedCount / activeHabitsCount) * 100) : 0;
+
+      return {
+        dayNum,
+        dayStr,
+        completedCount,
+        totalHabits: activeHabitsCount,
+        percentage,
+        isFuture,
+        isToday,
+      };
+    });
+  }, [monthlyTasks, completionMap, selectedMonth, daysInMonth, todayStr]);
+
+  const handleToggleCompletion = (taskId: string, dateStr: string) => {
+    // Strictly lock future dates
+    if (dateStr > todayStr) {
+      soundManager.playError();
+      return;
+    }
 
     const existing = completionMap[taskId] || [];
     const isCompleted = existing.includes(dateStr);
 
     if (isCompleted) {
-      // Remove completion (uncomplete)
+      // Untick — remove completion directly, no sidebar
+      soundManager.playClick();
       setCompletionMap((prev) => ({
         ...prev,
-        [taskId]: prev[taskId].filter((d) => d !== dateStr),
+        [taskId]: (prev[taskId] || []).filter((d) => d !== dateStr),
       }));
-    } else {
-      // Add completion
-      setCompletionMap((prev) => ({
-        ...prev,
-        [taskId]: [...(prev[taskId] || []), dateStr],
-      }));
-      soundManager.playCompletion();
+      fetch("/api/tasks/monthly-grid/complete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ taskId, date: dateStr, completed: false }),
+      }).catch(console.error);
+      return;
+    }
 
-      // POST to completions API
-      try {
-        await fetch("/api/completions", {
+    // Tick ON → open sidebar for time logging
+    soundManager.playClick();
+    const task = monthlyTasks.find((t) => t.id === taskId);
+    if (task) setSidebarTask({ task, dateStr });
+  };
+
+  const handleLogTime = async (minutes: number) => {
+    if (!sidebarTask) return;
+    const { task, dateStr } = sidebarTask;
+
+    // Optimistic update: mark completed
+    setCompletionMap((prev) => ({
+      ...prev,
+      [task.id]: [...(prev[task.id] || []), dateStr],
+    }));
+    // Optimistic update: store time
+    setTimeLogMap((prev) => ({
+      ...prev,
+      [task.id]: { ...(prev[task.id] || {}), [dateStr]: minutes },
+    }));
+    soundManager.playCompletion();
+    setSidebarTask(null);
+
+    try {
+      await Promise.all([
+        fetch("/api/tasks/monthly-grid/complete", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ taskId }),
-        });
-      } catch (err) {
-        console.error(err);
+          body: JSON.stringify({ taskId: task.id, date: dateStr, completed: true }),
+        }),
+        fetch("/api/tasks/monthly-grid/time-log", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ taskId: task.id, date: dateStr, minutes }),
+        }),
+      ]);
+    } catch (err) {
+      console.error("Time log save error:", err);
+    }
+  };
+
+  const handleSkipLog = async () => {
+    if (!sidebarTask) return;
+    const { task, dateStr } = sidebarTask;
+
+    // Optimistic: mark completed, no time
+    setCompletionMap((prev) => ({
+      ...prev,
+      [task.id]: [...(prev[task.id] || []), dateStr],
+    }));
+    soundManager.playCompletion();
+    setSidebarTask(null);
+
+    try {
+      await fetch("/api/tasks/monthly-grid/complete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ taskId: task.id, date: dateStr, completed: true }),
+      });
+    } catch (err) {
+      console.error("Skip log error:", err);
+    }
+  };
+
+  const handleEditHabit = (task: TaskRecord) => {
+    soundManager.playClick();
+    setEditingHabit(task);
+    setIsModalOpen(true);
+  };
+
+  const handleDeleteHabitConfirm = async () => {
+    if (!habitToDelete) return;
+    soundManager.playClick();
+    try {
+      const res = await fetch(`/api/tasks/${habitToDelete.id}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        soundManager.playCompletion();
+        loadGrid(selectedMonth);
+      } else {
+        soundManager.playError();
       }
+    } catch (err) {
+      soundManager.playError();
+    } finally {
+      setHabitToDelete(null);
     }
   };
 
@@ -114,11 +286,13 @@ export default function MonthlyPlanPage() {
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "1.75rem" }}>
         <div>
-          <h2 style={{ fontSize: "1.75rem", fontWeight: 900, letterSpacing: "-0.03em" }}>
-            Monthly Habit Tracker
-          </h2>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
+            <h2 style={{ fontSize: "1.75rem", fontWeight: 900, letterSpacing: "-0.03em" }}>
+              Monthly Habit Tracker
+            </h2>
+          </div>
           <p style={{ color: "var(--text-secondary)", marginTop: "0.2rem", fontSize: "0.9rem" }}>
-            Track daily execution of recurring monthly habits
+            Track daily execution of recurring monthly habits for {monthLabel}
           </p>
         </div>
 
@@ -157,58 +331,161 @@ export default function MonthlyPlanPage() {
             </div>
           </div>
 
-          <button
-            onClick={() => {
-              soundManager.playWhoosh();
-              setIsModalOpen(true);
-            }}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "0.4rem",
-              backgroundColor: "var(--accent-blue)",
-              color: "#00285d",
-              padding: "0.6rem 1.1rem",
-              borderRadius: "10px",
-              fontWeight: 700,
-              fontSize: "0.85rem",
-              boxShadow: "0 4px 15px rgba(77, 142, 255, 0.25)",
-            }}
-          >
-            <Plus size={16} />
-            Add Habit
-          </button>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
+            <button
+              onClick={() => {
+                soundManager.playClick();
+                setIsNotesOpen(true);
+              }}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "0.4rem",
+                backgroundColor: "var(--bg-card)",
+                border: "1px solid var(--border-subtle)",
+                color: "var(--text-primary)",
+                padding: "0.6rem 1.1rem",
+                borderRadius: "10px",
+                fontWeight: 700,
+                fontSize: "0.85rem",
+                cursor: "pointer",
+              }}
+            >
+              <FileText size={16} style={{ color: "var(--accent-blue)" }} />
+              <span>Monthly Notes</span>
+            </button>
+
+            <button
+              onClick={() => {
+                soundManager.playWhoosh();
+                setEditingHabit(null);
+                setIsModalOpen(true);
+              }}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "0.4rem",
+                backgroundColor: "var(--accent-blue)",
+                color: "#000",
+                padding: "0.6rem 1.1rem",
+                borderRadius: "10px",
+                fontWeight: 800,
+                fontSize: "0.85rem",
+                cursor: "pointer",
+              }}
+            >
+              <Plus size={16} />
+              Add Habit ({monthLabel})
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Month Tabs */}
-      <div style={{ display: "flex", gap: "0.35rem", marginBottom: "1.5rem", overflowX: "auto" }}>
-        {monthTabs.map((m) => {
-          const isActive = m === selectedMonth;
-          const label = new Date(parseInt(m.split("-")[0]), parseInt(m.split("-")[1]) - 1).toLocaleString("default", { month: "short", year: "2-digit" });
-          return (
-            <button
-              key={m}
-              onClick={() => {
-                soundManager.playClick();
-                setSelectedMonth(m);
-              }}
-              style={{
-                padding: "0.5rem 1rem",
-                borderRadius: "8px",
-                fontSize: "0.82rem",
-                fontWeight: 700,
-                backgroundColor: isActive ? "var(--accent-blue)" : "var(--bg-card)",
-                color: isActive ? "#00285d" : "var(--text-secondary)",
-                border: isActive ? "none" : "1px solid var(--border-subtle)",
-                whiteSpace: "nowrap",
-              }}
-            >
-              {label}
-            </button>
-          );
-        })}
+      {/* Month Tabs Bar: Exactly 5 Months (2 Past, Active in Center, 2 Future) */}
+      <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "1.5rem" }}>
+        <button
+          onClick={() => {
+            soundManager.playClick();
+            navigateMonth(-1);
+          }}
+          title="Previous Month"
+          style={{
+            padding: "0.55rem 0.75rem",
+            borderRadius: "8px",
+            backgroundColor: "var(--bg-card)",
+            border: "1px solid var(--border-subtle)",
+            color: "var(--text-secondary)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            cursor: "pointer",
+          }}
+        >
+          <ChevronLeft size={18} />
+        </button>
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: "0.5rem", flex: 1 }}>
+          {monthTabs.map((m) => {
+            const isActive = m === selectedMonth;
+            const isCurrent = m === currentMonthStr;
+            const isFuture = m > currentMonthStr;
+            const [y, mon] = m.split("-");
+            const label = `${MONTH_NAMES_SHORT[parseInt(mon) - 1]} '${y.slice(-2)}`;
+            return (
+              <button
+                key={m}
+                onClick={() => {
+                  soundManager.playClick();
+                  setSelectedMonth(m);
+                }}
+                style={{
+                  padding: "0.55rem 0.75rem",
+                  borderRadius: "8px",
+                  fontSize: "0.85rem",
+                  fontWeight: 800,
+                  textAlign: "center",
+                  backgroundColor: isActive
+                    ? "var(--accent-blue)"
+                    : isCurrent
+                    ? "rgba(74, 225, 118, 0.1)"
+                    : "var(--bg-card)",
+                  color: isActive
+                    ? "#00285d"
+                    : isCurrent
+                    ? "var(--accent-green)"
+                    : isFuture
+                    ? "var(--text-primary)"
+                    : "var(--text-secondary)",
+                  border: isActive
+                    ? "none"
+                    : isCurrent
+                    ? "1px solid var(--accent-green)"
+                    : "1px solid var(--border-subtle)",
+                  whiteSpace: "nowrap",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: "0.35rem",
+                  cursor: "pointer",
+                  transition: "all 0.15s ease",
+                }}
+              >
+                <span>{label}</span>
+                {isCurrent && (
+                  <span style={{ fontSize: "0.6rem", fontWeight: 800, padding: "0.05rem 0.3rem", borderRadius: "4px", backgroundColor: "rgba(74, 225, 118, 0.25)", color: "var(--accent-green)" }}>
+                    NOW
+                  </span>
+                )}
+                {isFuture && !isActive && (
+                  <span style={{ fontSize: "0.6rem", opacity: 0.6, color: "var(--accent-blue)" }}>✦</span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          onClick={() => {
+            soundManager.playClick();
+            navigateMonth(1);
+          }}
+          title="Next Month"
+          style={{
+            padding: "0.55rem 0.75rem",
+            borderRadius: "8px",
+            backgroundColor: "var(--bg-card)",
+            border: "1px solid var(--border-subtle)",
+            color: "var(--text-secondary)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            cursor: "pointer",
+          }}
+        >
+          <ChevronRight size={18} />
+        </button>
       </div>
+
 
       {loading ? (
         <div style={{ color: "var(--text-muted)", padding: "2rem 0" }}>Loading habit grid...</div>
@@ -229,17 +506,128 @@ export default function MonthlyPlanPage() {
           </p>
         </div>
       ) : (
-        /* Habit Grid Table */
-        <div
-          style={{
-            backgroundColor: "var(--bg-card)",
-            borderRadius: "16px",
-            border: "1px solid var(--border-subtle)",
-            overflow: "hidden",
-          }}
-        >
+        <>
+          {/* Daily Activity Graph */}
+          <div
+            style={{
+              backgroundColor: "var(--bg-card)",
+              borderRadius: "16px",
+              border: "1px solid var(--border-subtle)",
+              padding: "1.25rem 1.5rem",
+              marginBottom: "1.5rem",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1rem" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                <Activity size={18} style={{ color: "var(--accent-blue)" }} />
+                <h3 style={{ fontSize: "1rem", fontWeight: 800 }}>Daily Activity Execution Rate</h3>
+                <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 600 }}>
+                  ({monthLabel})
+                </span>
+              </div>
+
+              <div style={{ display: "flex", gap: "1rem", fontSize: "0.75rem", fontWeight: 700 }}>
+                <span style={{ display: "flex", alignItems: "center", gap: "0.3rem", color: "#4ae176" }}>
+                  <span style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#4ae176" }} /> 80%+ High
+                </span>
+                <span style={{ display: "flex", alignItems: "center", gap: "0.3rem", color: "#4d8eff" }}>
+                  <span style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "#4d8eff" }} /> 50%+ Moderate
+                </span>
+                <span style={{ display: "flex", alignItems: "center", gap: "0.3rem", color: "var(--text-muted)" }}>
+                  <Lock size={11} /> Locked Future
+                </span>
+              </div>
+            </div>
+
+            {/* Bar Graph Container */}
+            <div style={{ display: "flex", alignItems: "flex-end", gap: "4px", height: "90px", paddingTop: "10px" }}>
+              {dailyActivityData.map((d) => {
+                const barColor =
+                  d.percentage >= 80
+                    ? "#4ae176"
+                    : d.percentage >= 50
+                    ? "#4d8eff"
+                    : d.percentage > 0
+                    ? "#ec4899"
+                    : "rgba(255, 255, 255, 0.08)";
+
+                const heightPercent = d.isFuture ? 12 : Math.max(d.percentage, 6);
+
+                return (
+                  <div
+                    key={d.dayNum}
+                    style={{
+                      flex: 1,
+                      display: "flex",
+                      flexDirection: "column",
+                      alignItems: "center",
+                      height: "100%",
+                      justifyContent: "flex-end",
+                      position: "relative",
+                    }}
+                    title={
+                      d.isFuture
+                        ? `Day ${d.dayNum}: Locked (Future Date)`
+                        : `Day ${d.dayNum}: ${d.completedCount}/${d.totalHabits} completed (${d.percentage}%)`
+                    }
+                  >
+                    {/* Tooltip value */}
+                    <div
+                      style={{
+                        fontSize: "0.58rem",
+                        fontWeight: 800,
+                        color: d.isToday ? "var(--accent-blue)" : "var(--text-muted)",
+                        marginBottom: "3px",
+                      }}
+                    >
+                      {d.isFuture ? (
+                        <Lock size={8} style={{ opacity: 0.4 }} />
+                      ) : (
+                        `${d.percentage}%`
+                      )}
+                    </div>
+
+                    {/* Activity Bar */}
+                    <div
+                      style={{
+                        width: "100%",
+                        height: `${heightPercent}%`,
+                        backgroundColor: d.isFuture ? "rgba(255, 255, 255, 0.03)" : barColor,
+                        border: d.isFuture ? "1px dashed rgba(255, 255, 255, 0.15)" : "none",
+                        borderRadius: "3px 3px 0 0",
+                        transition: "all 0.2s ease",
+                        opacity: d.isFuture ? 0.35 : 1,
+                      }}
+                    />
+
+                    {/* Day Number */}
+                    <div
+                      style={{
+                        fontSize: "0.62rem",
+                        fontWeight: d.isToday ? 900 : 600,
+                        color: d.isToday ? "var(--accent-blue)" : "var(--text-muted)",
+                        marginTop: "4px",
+                      }}
+                    >
+                      {d.dayNum}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          /* Habit Grid Table */
+          <div
+            style={{
+              backgroundColor: "var(--bg-card)",
+              borderRadius: "16px",
+              border: "1px solid var(--border-subtle)",
+              overflow: "hidden",
+            }}
+          >
           <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", minWidth: `${180 + daysInMonth * 40}px` }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", minWidth: `${240 + daysInMonth * 40}px` }}>
               <thead>
                 <tr>
                   <th
@@ -255,7 +643,7 @@ export default function MonthlyPlanPage() {
                       letterSpacing: "0.1em",
                       textTransform: "uppercase",
                       borderBottom: "1px solid var(--border-subtle)",
-                      minWidth: "180px",
+                      minWidth: "240px",
                       zIndex: 2,
                     }}
                   >
@@ -289,14 +677,35 @@ export default function MonthlyPlanPage() {
                 {monthlyTasks.map((task) => {
                   const taskColor = AREA_COLORS[task.lifeArea] || "#4d8eff";
                   const taskCompletions = completionMap[task.id] || [];
+
+                  // Calculate Start Day based on creation date
+                  let startDay = 1;
+                  let createdLabel = "";
+                  if (task.createdAt) {
+                    const cDate = new Date(task.createdAt);
+                    const cYear = cDate.getFullYear();
+                    const cMonth = String(cDate.getMonth() + 1).padStart(2, "0");
+                    const cKey = `${cYear}-${cMonth}`;
+
+                    if (cKey === selectedMonth) {
+                      startDay = cDate.getDate();
+                      createdLabel = ` (Started ${MONTH_NAMES_SHORT[cDate.getMonth()]} ${cDate.getDate()})`;
+                    } else if (cKey > selectedMonth) {
+                      startDay = 999;
+                    }
+                  }
+
                   const taskCompletedDays = taskCompletions.filter(
                     (d) => d >= `${selectedMonth}-01` && d <= `${selectedMonth}-${String(daysInMonth).padStart(2, "0")}`
                   ).length;
-                  const taskPercent = stats.daysSoFar > 0 ? Math.round((taskCompletedDays / stats.daysSoFar) * 100) : 0;
+
+                  const daysLimit = isCurrentMonth ? Math.min(nowObj.getDate(), daysInMonth) : daysInMonth;
+                  const eligibleDaysSoFar = Math.max(0, daysLimit - (startDay - 1));
+                  const taskPercent = eligibleDaysSoFar > 0 ? Math.round((taskCompletedDays / eligibleDaysSoFar) * 100) : 0;
 
                   return (
                     <tr key={task.id}>
-                      {/* Task Name Cell (sticky) */}
+                      {/* Task Name Cell (sticky) with Edit & Delete options */}
                       <td
                         style={{
                           position: "sticky",
@@ -311,19 +720,65 @@ export default function MonthlyPlanPage() {
                           <div
                             style={{
                               width: "4px",
-                              height: "24px",
+                              height: "26px",
                               borderRadius: "2px",
                               backgroundColor: taskColor,
-                              boxShadow: `0 0 8px ${taskColor}60`,
                             }}
                           />
-                          <div>
-                            <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "var(--text-primary)" }}>
+                          <div style={{ flex: 1, overflow: "hidden" }}>
+                            <div
+                              style={{
+                                fontSize: "0.85rem",
+                                fontWeight: 700,
+                                color: "var(--text-primary)",
+                                whiteSpace: "nowrap",
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                              }}
+                            >
                               {task.title}
                             </div>
                             <div style={{ fontSize: "0.68rem", color: taskColor, fontWeight: 600, marginTop: "1px" }}>
-                              {task.lifeArea} · {taskPercent}%
+                              {task.lifeArea} · {taskPercent}%{createdLabel}
                             </div>
+                          </div>
+
+                          {/* Edit & Delete Action Buttons */}
+                          <div style={{ display: "flex", alignItems: "center", gap: "0.25rem", marginLeft: "0.5rem" }}>
+                            <button
+                              onClick={() => handleEditHabit(task)}
+                              title="Edit Habit"
+                              style={{
+                                padding: "0.3rem",
+                                borderRadius: "6px",
+                                border: "1px solid var(--border-subtle)",
+                                backgroundColor: "var(--bg-card-high)",
+                                color: "var(--text-secondary)",
+                                cursor: "pointer",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                              }}
+                            >
+                              <Edit3 size={13} />
+                            </button>
+                            <button
+                              onClick={() => setHabitToDelete(task)}
+                              title="Delete Habit"
+                              style={{
+                                padding: "0.3rem",
+                                borderRadius: "6px",
+                                border: "1px solid rgba(239, 68, 68, 0.3)",
+                                backgroundColor: "rgba(239, 68, 68, 0.1)",
+                                color: "var(--accent-danger)",
+                                cursor: "pointer",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                              }}
+                            >
+                              <Trash2 size={13} />
+                            </button>
                           </div>
                         </div>
                       </td>
@@ -335,6 +790,7 @@ export default function MonthlyPlanPage() {
                         const isCompleted = taskCompletions.includes(dayStr);
                         const isToday = dayStr === todayStr;
                         const isFuture = dayStr > todayStr;
+                        const isBeforeCreation = dayNum < startDay;
 
                         return (
                           <td
@@ -348,34 +804,48 @@ export default function MonthlyPlanPage() {
                           >
                             <button
                               onClick={() => handleToggleCompletion(task.id, dayStr)}
-                              disabled={isFuture}
+                              disabled={isFuture || isBeforeCreation}
+                              title={
+                                isBeforeCreation
+                                  ? `Habit created on day ${startDay} (Inactive prior to start date)`
+                                  : isFuture
+                                  ? "Locked (Future Date)"
+                                  : undefined
+                              }
                               style={{
                                 width: "24px",
                                 height: "24px",
                                 borderRadius: "6px",
                                 border: isCompleted
                                   ? "none"
+                                  : isBeforeCreation
+                                  ? "1px dashed var(--border-subtle)"
                                   : isFuture
                                   ? "1px solid var(--border-subtle)"
                                   : `2px solid ${taskColor}50`,
                                 backgroundColor: isCompleted
                                   ? taskColor
+                                  : isBeforeCreation
+                                  ? "rgba(255, 255, 255, 0.02)"
                                   : isFuture
                                   ? "var(--bg-card-high)"
                                   : "transparent",
-                                cursor: isFuture ? "not-allowed" : "pointer",
-                                opacity: isFuture ? 0.3 : 1,
+                                cursor: isFuture || isBeforeCreation ? "not-allowed" : "pointer",
+                                opacity: isBeforeCreation ? 0.25 : isFuture && !isCompleted ? 0.35 : 1,
                                 display: "flex",
                                 alignItems: "center",
                                 justifyContent: "center",
                                 margin: "0 auto",
                                 transition: "all 0.15s ease",
-                                boxShadow: isCompleted ? `0 0 8px ${taskColor}50` : "none",
                               }}
                             >
-                              {isCompleted && (
-                                <span style={{ color: "#000", fontSize: "0.7rem", fontWeight: 900 }}>✓</span>
-                              )}
+                              {isCompleted ? (
+                                <CheckCircle2 size={15} style={{ color: "#000" }} />
+                              ) : isBeforeCreation ? (
+                                <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", fontWeight: 700 }}>—</span>
+                              ) : isFuture ? (
+                                <Lock size={10} style={{ color: "var(--text-muted)", opacity: 0.5 }} />
+                              ) : null}
                             </button>
                           </td>
                         );
@@ -387,18 +857,60 @@ export default function MonthlyPlanPage() {
             </table>
           </div>
         </div>
+        </>
       )}
 
-      {/* Modal */}
-      {isModalOpen && (
-        <TaskFormModal
-          isOpen={isModalOpen}
-          defaultScope="monthly"
-          defaultMonthScope={selectedMonth}
-          onClose={() => setIsModalOpen(false)}
-          onSuccess={() => loadGrid(selectedMonth)}
+      {/* Task Form Modal (Add & Edit Habit) */}
+      <TaskFormModal
+        isOpen={isModalOpen}
+        onClose={() => {
+          setIsModalOpen(false);
+          setEditingHabit(null);
+        }}
+        onSuccess={() => {
+          loadGrid(selectedMonth);
+          setIsModalOpen(false);
+          setEditingHabit(null);
+        }}
+        defaultScope="monthly"
+        defaultMonthScope={selectedMonth}
+        editingTask={editingHabit}
+      />
+
+      {/* Confirmation Dialog for Habit Deletion */}
+      <ConfirmDialog
+        isOpen={!!habitToDelete}
+        title="Delete Monthly Habit"
+        message={`Are you sure you want to delete the habit "${habitToDelete?.title}"? This will permanently remove it along with its completion history.`}
+        confirmLabel="Delete Habit"
+        onConfirm={handleDeleteHabitConfirm}
+        onCancel={() => setHabitToDelete(null)}
+      />
+
+      {/* Time Log Sidebar */}
+      {sidebarTask && (
+        <TimeLogSidebar
+          isOpen={!!sidebarTask}
+          taskTitle={sidebarTask.task.title}
+          taskColor={AREA_COLORS[sidebarTask.task.lifeArea] || "#4d8eff"}
+          lifeArea={sidebarTask.task.lifeArea}
+          dateStr={sidebarTask.dateStr}
+          estimatedMinutes={sidebarTask.task.estimatedDuration ?? undefined}
+          onLogTime={handleLogTime}
+          onSkip={handleSkipLog}
+          onClose={() => setSidebarTask(null)}
         />
       )}
+
+      {/* Monthly Notes Slide-in Right Sidebar Drawer */}
+      <NotesSidebar
+        isOpen={isNotesOpen}
+        scopeType="monthly"
+        scopeKey={selectedMonth}
+        title={`Monthly Notes (${monthLabel})`}
+        subtitle="Record monthly focus, wins, reflections, and notes"
+        onClose={() => setIsNotesOpen(false)}
+      />
     </div>
   );
 }

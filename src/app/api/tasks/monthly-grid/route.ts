@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { initDb } from "@/db/init";
 import { tasks, completions } from "@/db/schema";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and, inArray, gte, lte } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 
 export async function GET(req: NextRequest) {
   try {
@@ -24,19 +25,30 @@ export async function GET(req: NextRequest) {
         and(eq(tasks.taskScope, "monthly"), eq(tasks.monthScope, month))
       );
 
-    // 2. Get completions for these tasks
+    // 2. Get completions for these tasks directly from DB
     const taskIds = monthlyTasks.map((t) => t.id);
     const completionMap: Record<string, string[]> = {};
+    const timeLogMap: Record<string, Record<string, number>> = {};
 
     if (taskIds.length > 0) {
-      const allCompletions = await db.select().from(completions);
-      
-      // Filter to only completions for our monthly tasks
-      const relevantCompletions = allCompletions.filter((c) =>
-        taskIds.includes(c.taskId)
-      );
+      const [yearStr, monthStr] = month.split("-");
+      const startDate = new Date(parseInt(yearStr), parseInt(monthStr) - 1, 1);
+      const endDate = new Date(parseInt(yearStr), parseInt(monthStr), 0, 23, 59, 59);
+      const startDateStr = `${month}-01`;
+      const endDateStr = `${month}-${String(endDate.getDate()).padStart(2, "0")}`;
 
-      relevantCompletions.forEach((c) => {
+      const filteredCompletions = await db
+        .select()
+        .from(completions)
+        .where(
+          and(
+            inArray(completions.taskId, taskIds),
+            gte(completions.completedAt, startDate),
+            lte(completions.completedAt, endDate)
+          )
+        );
+
+      filteredCompletions.forEach((c) => {
         const dateStr = new Date(c.completedAt).toISOString().split("T")[0];
         if (!completionMap[c.taskId]) {
           completionMap[c.taskId] = [];
@@ -45,9 +57,25 @@ export async function GET(req: NextRequest) {
           completionMap[c.taskId].push(dateStr);
         }
       });
+
+      // 3. Fetch time logs for these tasks and this month
+      const taskIdList = taskIds.map((id) => `'${id}'`).join(", ");
+      const timeLogs = await db.execute(
+        sql.raw(
+          `SELECT task_id, log_date, minutes FROM habit_time_logs
+           WHERE task_id IN (${taskIdList})
+             AND log_date >= '${startDateStr}'
+             AND log_date <= '${endDateStr}'`
+        )
+      );
+
+      (timeLogs.rows as { task_id: string; log_date: string; minutes: number }[]).forEach((row) => {
+        if (!timeLogMap[row.task_id]) timeLogMap[row.task_id] = {};
+        timeLogMap[row.task_id][row.log_date] = row.minutes;
+      });
     }
 
-    // 3. Calculate completion stats
+    // 4. Calculate completion stats
     const [yearStr, monthStr] = month.split("-");
     const daysInMonth = new Date(
       parseInt(yearStr),
@@ -59,7 +87,26 @@ export async function GET(req: NextRequest) {
     const isCurrentMonth = month === todayStr.substring(0, 7);
     const daysSoFar = isCurrentMonth ? today.getDate() : daysInMonth;
 
-    let totalPossible = monthlyTasks.length * daysSoFar;
+    let totalPossible = 0;
+    monthlyTasks.forEach((t) => {
+      let startDay = 1;
+      if (t.createdAt) {
+        const cDate = new Date(t.createdAt);
+        const cYear = cDate.getFullYear();
+        const cMonth = String(cDate.getMonth() + 1).padStart(2, "0");
+        const cKey = `${cYear}-${cMonth}`;
+
+        if (cKey === month) {
+          startDay = cDate.getDate();
+        } else if (cKey > month) {
+          startDay = 999; // didn't exist yet in this past month
+        }
+      }
+
+      const taskEligibleDays = Math.max(0, daysSoFar - (startDay - 1));
+      totalPossible += taskEligibleDays;
+    });
+
     let totalCompleted = 0;
     Object.values(completionMap).forEach((dates) => {
       totalCompleted += dates.filter((d) => d >= `${month}-01` && d <= `${month}-${String(daysInMonth).padStart(2, "0")}`).length;
@@ -68,21 +115,39 @@ export async function GET(req: NextRequest) {
     const overallPercent =
       totalPossible > 0 ? Math.round((totalCompleted / totalPossible) * 100) : 0;
 
-    // Today's completion
-    let todayCompleted = 0;
+    // Today's completion rate
+    let todayEligibleHabits = 0;
+    let todayCompletedHabits = 0;
+
     if (isCurrentMonth) {
-      Object.values(completionMap).forEach((dates) => {
-        if (dates.includes(todayStr)) todayCompleted++;
+      const todayDay = today.getDate();
+      monthlyTasks.forEach((t) => {
+        let startDay = 1;
+        if (t.createdAt) {
+          const cDate = new Date(t.createdAt);
+          const cYear = cDate.getFullYear();
+          const cMonth = String(cDate.getMonth() + 1).padStart(2, "0");
+          if (`${cYear}-${cMonth}` === month) startDay = cDate.getDate();
+        }
+        if (todayDay >= startDay) {
+          todayEligibleHabits++;
+          const completionsForTask = completionMap[t.id] || [];
+          if (completionsForTask.includes(todayStr)) {
+            todayCompletedHabits++;
+          }
+        }
       });
     }
+
     const todayPercent =
-      monthlyTasks.length > 0
-        ? Math.round((todayCompleted / monthlyTasks.length) * 100)
+      todayEligibleHabits > 0
+        ? Math.round((todayCompletedHabits / todayEligibleHabits) * 100)
         : 0;
 
     return NextResponse.json({
       tasks: monthlyTasks,
       completions: completionMap,
+      timeLogs: timeLogMap,
       stats: {
         overallPercent,
         todayPercent,
@@ -99,3 +164,4 @@ export async function GET(req: NextRequest) {
     );
   }
 }
+
