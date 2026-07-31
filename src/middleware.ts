@@ -86,6 +86,11 @@ export function middleware(req: NextRequest) {
     return NextResponse.next();
   }
 
+  // Optional PIN bypass check
+  if (process.env.SKIP_AUTH === "true") {
+    return NextResponse.next();
+  }
+
   // Auth session check
   const session = req.cookies.get("forged_session");
   const isAuthenticated = isValidSession(session?.value);
