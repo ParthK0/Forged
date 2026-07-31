@@ -125,7 +125,6 @@ export default function Header() {
                 display: "flex",
                 alignItems: "center",
                 gap: "0.25rem",
-                boxShadow: "0 0 12px rgba(164, 2, 23, 0.3)",
               }}
             >
               <span>🔥</span>

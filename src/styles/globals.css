@@ -155,7 +155,6 @@ button:active {
   width: 4px;
   background-color: var(--accent-primary);
   border-radius: 0 4px 4px 0;
-  box-shadow: 0 0 10px rgba(173, 198, 255, 0.5);
 }
 
 /* Main Layout */
@@ -182,25 +181,21 @@ button:active {
   width: 100%;
 }
 
-/* Task Glow Effects */
+/* Task Solid Focus Effects */
 .task-glow-study:hover {
-  box-shadow: 0 0 20px rgba(77, 142, 255, 0.18);
-  border-color: rgba(77, 142, 255, 0.4) !important;
+  border-color: var(--accent-blue) !important;
 }
 
 .task-glow-gym:hover {
-  box-shadow: 0 0 20px rgba(255, 179, 173, 0.18);
-  border-color: rgba(255, 179, 173, 0.4) !important;
+  border-color: var(--accent-red) !important;
 }
 
 .task-glow-coding:hover {
-  box-shadow: 0 0 20px rgba(74, 225, 118, 0.18);
-  border-color: rgba(74, 225, 118, 0.4) !important;
+  border-color: var(--accent-green) !important;
 }
 
 .task-glow-career:hover {
-  box-shadow: 0 0 20px rgba(139, 92, 246, 0.18);
-  border-color: rgba(139, 92, 246, 0.4) !important;
+  border-color: var(--accent-purple) !important;
 }
 
 /* Custom Checkbox */
@@ -249,6 +244,35 @@ button:active {
   }
 }
 
+@keyframes shimmer {
+  0% {
+    background-position: -200px 0;
+  }
+  100% {
+    background-position: 200px 0;
+  }
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .floating-xp {
   position: absolute;
   right: 1.5rem;
@@ -272,4 +296,36 @@ button:active {
 ::-webkit-scrollbar-thumb {
   background-color: var(--bg-card-highest);
   border-radius: 4px;
+}
+
+/* Mobile & Tablet Responsiveness */
+@media (max-width: 1024px) {
+  .page-container {
+    padding: 1.25rem;
+  }
+}
+
+@media (max-width: 768px) {
+  .sidebar {
+    width: 100%;
+    height: auto;
+    position: relative;
+    border-right: none;
+    border-bottom: 1px solid var(--border-subtle);
+    padding: 1rem 1.25rem;
+  }
+  .main-content {
+    margin-left: 0;
+  }
+  .page-container {
+    padding: 1rem;
+  }
+  div[style*="gridTemplateColumns: repeat(12"] {
+    grid-template-columns: 1fr !important;
+  }
+  div[style*="gridColumn: span 8"],
+  div[style*="gridColumn: span 6"],
+  div[style*="gridColumn: span 4"] {
+    grid-column: span 1 !important;
+  }
 }

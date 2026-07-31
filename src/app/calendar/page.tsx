@@ -15,6 +15,8 @@ import { soundManager } from "@/lib/sounds";
 import { buildTaskTree, TaskRecord, TaskTreeNode } from "@/lib/task-tree";
 import TaskTreeItem from "@/components/tasks/TaskTreeItem";
 
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
 export default function CalendarPage() {
   const [tasksList, setTasksList] = useState<TaskRecord[]>([]);
   const [viewMode, setViewMode] = useState<"week" | "month">("week");
@@ -42,12 +44,22 @@ export default function CalendarPage() {
 
   const todayStr = useMemo(() => new Date().toISOString().split("T")[0], []);
 
-  // Overdue tasks
-  const overdueTasks = useMemo(() => {
+  // Filter ONLY finite/daily tasks (Exclude monthly habits & yearly Gantt goals)
+  const finiteTasks = useMemo(() => {
     return tasksList.filter(
+      (t) =>
+        t.taskScope !== "monthly" &&
+        t.taskScope !== "yearly" &&
+        t.type !== "habit"
+    );
+  }, [tasksList]);
+
+  // Overdue finite tasks
+  const overdueTasks = useMemo(() => {
+    return finiteTasks.filter(
       (t) => t.dueDate && t.dueDate < todayStr && !t.completed
     );
-  }, [tasksList, todayStr]);
+  }, [finiteTasks, todayStr]);
 
   useEffect(() => {
     if (overdueTasks.length > 0) {
@@ -58,7 +70,7 @@ export default function CalendarPage() {
   // Tasks mapped by YYYY-MM-DD
   const tasksByDay = useMemo(() => {
     const map = new Map<string, TaskRecord[]>();
-    tasksList.forEach((task) => {
+    finiteTasks.forEach((task) => {
       if (task.dueDate) {
         const existing = map.get(task.dueDate) || [];
         existing.push(task);
@@ -66,7 +78,12 @@ export default function CalendarPage() {
       }
     });
     return map;
-  }, [tasksList]);
+  }, [finiteTasks]);
+
+  // Current Month Label (e.g. "July 2026")
+  const currentMonthLabel = useMemo(() => {
+    return currentDate.toLocaleString("default", { month: "long", year: "numeric" });
+  }, [currentDate]);
 
   // Week days calculation
   const weekDays = useMemo(() => {
@@ -75,7 +92,7 @@ export default function CalendarPage() {
     const firstDay = curr.getDate() - curr.getDay(); // Sunday
 
     for (let i = 0; i < 7; i++) {
-      const nextDay = new Date(curr.setDate(firstDay + i));
+      const nextDay = new Date(curr.getFullYear(), curr.getMonth(), firstDay + i);
       const year = nextDay.getFullYear();
       const month = String(nextDay.getMonth() + 1).padStart(2, "0");
       const day = String(nextDay.getDate()).padStart(2, "0");
@@ -135,6 +152,18 @@ export default function CalendarPage() {
     }
   };
 
+  const formattedSelectedDayLabel = useMemo(() => {
+    if (!selectedDay) return "";
+    const [y, m, d] = selectedDay.split("-").map(Number);
+    const dateObj = new Date(y, m - 1, d);
+    return dateObj.toLocaleDateString("default", {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+    });
+  }, [selectedDay]);
+
   return (
     <div>
       {/* Overdue Banner */}
@@ -155,7 +184,7 @@ export default function CalendarPage() {
           <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", color: "var(--accent-danger)" }}>
             <AlertTriangle size={20} />
             <span style={{ fontWeight: 600 }}>
-              Overdue Banner: You have {overdueTasks.length} overdue task(s) needing attention!
+              Overdue Banner: You have {overdueTasks.length} daily task(s) needing attention!
             </span>
           </div>
           <button
@@ -177,9 +206,24 @@ export default function CalendarPage() {
       {/* Header controls */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.5rem" }}>
         <div>
-          <h2 style={{ fontSize: "1.75rem", fontWeight: 700 }}>Calendar & Agenda</h2>
-          <p style={{ color: "var(--text-secondary)", marginTop: "0.25rem" }}>
-            Visual schedule with life area indicators & subtask progress
+          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+            <h2 style={{ fontSize: "1.75rem", fontWeight: 900 }}>Calendar & Agenda</h2>
+            <span
+              style={{
+                fontSize: "1.1rem",
+                fontWeight: 800,
+                color: "var(--accent-blue)",
+                backgroundColor: "rgba(77, 142, 255, 0.12)",
+                padding: "0.3rem 0.8rem",
+                borderRadius: "10px",
+                border: "1px solid rgba(77, 142, 255, 0.3)",
+              }}
+            >
+              📅 {currentMonthLabel}
+            </span>
+          </div>
+          <p style={{ color: "var(--text-secondary)", marginTop: "0.25rem", fontSize: "0.88rem" }}>
+            Daily execution agenda (Monthly habits & yearly Gantt goals excluded)
           </p>
         </div>
 
@@ -236,7 +280,8 @@ export default function CalendarPage() {
                 d.setDate(d.getDate() - (viewMode === "week" ? 7 : 30));
                 setCurrentDate(d);
               }}
-              style={{ padding: "0.5rem", borderRadius: "6px", backgroundColor: "var(--bg-card)" }}
+              title="Previous Period"
+              style={{ padding: "0.5rem", borderRadius: "6px", backgroundColor: "var(--bg-card)", cursor: "pointer" }}
             >
               <ChevronLeft size={20} />
             </button>
@@ -247,7 +292,8 @@ export default function CalendarPage() {
                 d.setDate(d.getDate() + (viewMode === "week" ? 7 : 30));
                 setCurrentDate(d);
               }}
-              style={{ padding: "0.5rem", borderRadius: "6px", backgroundColor: "var(--bg-card)" }}
+              title="Next Period"
+              style={{ padding: "0.5rem", borderRadius: "6px", backgroundColor: "var(--bg-card)", cursor: "pointer" }}
             >
               <ChevronRight size={20} />
             </button>
@@ -280,13 +326,13 @@ export default function CalendarPage() {
                 }}
               >
                 <div style={{ textAlign: "center", marginBottom: "0.75rem" }}>
-                  <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)", fontWeight: 500 }}>
+                  <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)", fontWeight: 700, textTransform: "uppercase" }}>
                     {day.dayName}
                   </div>
                   <div
                     style={{
                       fontSize: "1.2rem",
-                      fontWeight: 700,
+                      fontWeight: 800,
                       color: day.isToday ? "var(--accent-primary)" : "var(--text-primary)",
                       marginTop: "0.15rem",
                     }}
@@ -339,13 +385,40 @@ export default function CalendarPage() {
             border: "1px solid var(--border-color)",
           }}
         >
+          {/* Weekday Header Row (Sun, Mon, Tue, Wed, Thu, Fri, Sat) */}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: "0.5rem", marginBottom: "0.5rem" }}>
+            {WEEKDAYS.map((dayName) => (
+              <div
+                key={dayName}
+                style={{
+                  textAlign: "center",
+                  fontSize: "0.8rem",
+                  fontWeight: 800,
+                  color: "var(--text-secondary)",
+                  padding: "0.4rem 0",
+                  backgroundColor: "var(--bg-card-high)",
+                  borderRadius: "6px",
+                  textTransform: "uppercase",
+                  letterSpacing: "0.05em",
+                }}
+              >
+                {dayName}
+              </div>
+            ))}
+          </div>
+
+          {/* Days Grid */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: "0.5rem" }}>
             {Array.from({ length: monthDays.firstDayOfWeek }).map((_, idx) => (
-              <div key={`m-empty-${idx}`} style={{ minHeight: "80px", opacity: 0.2 }} />
+              <div key={`m-empty-${idx}`} style={{ minHeight: "80px", opacity: 0.15 }} />
             ))}
 
             {monthDays.days.map((day) => {
               const dayTasks = tasksByDay.get(day.dateStr) || [];
+              const [y, m, d] = day.dateStr.split("-").map(Number);
+              const dateObj = new Date(y, m - 1, d);
+              const dayOfWeekShort = dateObj.toLocaleString("default", { weekday: "short" });
+
               return (
                 <div
                   key={day.dateStr}
@@ -355,21 +428,28 @@ export default function CalendarPage() {
                   }}
                   style={{
                     minHeight: "80px",
-                    backgroundColor: day.isToday ? "rgba(99, 102, 241, 0.1)" : "var(--bg-primary)",
+                    backgroundColor: day.isToday ? "rgba(99, 102, 241, 0.12)" : "var(--bg-primary)",
                     border: `1px solid ${day.isToday ? "var(--accent-primary)" : "var(--border-color)"}`,
                     borderRadius: "8px",
                     padding: "0.4rem",
                     cursor: "pointer",
                   }}
                 >
-                  <div style={{ fontSize: "0.8rem", fontWeight: day.isToday ? 700 : 500 }}>
-                    {day.dayNum}
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <span style={{ fontSize: "0.8rem", fontWeight: day.isToday ? 800 : 600, color: day.isToday ? "var(--accent-primary)" : "var(--text-primary)" }}>
+                      {day.dayNum}
+                    </span>
+                    <span style={{ fontSize: "0.65rem", color: "var(--text-muted)", fontWeight: 600 }}>
+                      {dayOfWeekShort}
+                    </span>
                   </div>
+
                   {/* Colored dots per life area */}
                   <div style={{ display: "flex", gap: "0.25rem", flexWrap: "wrap", marginTop: "0.35rem" }}>
                     {dayTasks.map((t) => (
                       <span
                         key={t.id}
+                        title={t.title}
                         style={{
                           width: "8px",
                           height: "8px",
@@ -386,7 +466,7 @@ export default function CalendarPage() {
         </div>
       )}
 
-      {/* Slide-In Side Panel for Selected Day */}
+      {/* Slide-In Side Panel for Selected Day Agenda */}
       {selectedDay && (
         <div
           style={{
@@ -406,18 +486,23 @@ export default function CalendarPage() {
           }}
         >
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.5rem" }}>
-            <h3 style={{ fontSize: "1.2rem", fontWeight: 700 }}>
-              Agenda: {selectedDay}
-            </h3>
-            <button onClick={() => setSelectedDay(null)} style={{ color: "var(--text-secondary)" }}>
+            <div>
+              <div style={{ fontSize: "0.75rem", color: "var(--accent-blue)", fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                Daily Agenda
+              </div>
+              <h3 style={{ fontSize: "1.1rem", fontWeight: 800, color: "var(--text-primary)", marginTop: "0.1rem" }}>
+                {formattedSelectedDayLabel}
+              </h3>
+            </div>
+            <button onClick={() => setSelectedDay(null)} style={{ color: "var(--text-secondary)", cursor: "pointer" }}>
               <X size={20} />
             </button>
           </div>
 
           <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: "0.75rem" }}>
             {selectedDayTasksTree.length === 0 ? (
-              <div style={{ color: "var(--text-muted)", fontSize: "0.9rem" }}>
-                No tasks scheduled for this day.
+              <div style={{ color: "var(--text-muted)", fontSize: "0.9rem", textAlign: "center", marginTop: "2rem" }}>
+                No daily tasks scheduled for {formattedSelectedDayLabel}.
               </div>
             ) : (
               selectedDayTasksTree.map((node) => (
@@ -436,3 +521,4 @@ export default function CalendarPage() {
     </div>
   );
 }
+

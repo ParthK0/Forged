@@ -3,6 +3,8 @@
 import { useState, useEffect } from "react";
 import { X } from "lucide-react";
 import { soundManager } from "@/lib/sounds";
+import { LIFE_AREAS, LIFE_AREA_MAP } from "@/lib/constants";
+import { TaskRecord } from "@/lib/task-tree";
 
 interface TaskFormModalProps {
   isOpen: boolean;
@@ -12,18 +14,8 @@ interface TaskFormModalProps {
   allTasks?: { id: string; title: string }[];
   defaultScope?: string;
   defaultMonthScope?: string;
+  editingTask?: TaskRecord | null;
 }
-
-const LIFE_AREAS = [
-  { id: "coding", label: "Coding", color: "#4ae176" },
-  { id: "fitness", label: "Fitness", color: "#ffb3ad" },
-  { id: "learning", label: "Learning", color: "#4d8eff" },
-  { id: "career", label: "Career", color: "#8b5cf6" },
-  { id: "finance", label: "Finance", color: "#10b981" },
-  { id: "social", label: "Social", color: "#ec4899" },
-  { id: "health", label: "Health", color: "#14b8a6" },
-  { id: "creative", label: "Creative", color: "#f59e0b" },
-];
 
 export default function TaskFormModal({
   isOpen,
@@ -33,6 +25,7 @@ export default function TaskFormModal({
   allTasks = [],
   defaultScope = "daily",
   defaultMonthScope,
+  editingTask = null,
 }: TaskFormModalProps) {
   const [title, setTitle] = useState("");
   const [lifeArea, setLifeArea] = useState("coding");
@@ -48,12 +41,22 @@ export default function TaskFormModal({
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    setSelectedParentId(parentTaskId);
-  }, [parentTaskId]);
-
-  useEffect(() => {
-    setTaskScope(defaultScope);
-  }, [defaultScope]);
+    if (editingTask) {
+      setTitle(editingTask.title);
+      setLifeArea(editingTask.lifeArea || "coding");
+      setType(editingTask.type || "task");
+      setTaskScope(editingTask.taskScope || "daily");
+      setYearScope(editingTask.yearScope || "3rd-year");
+      setDeadlineType(editingTask.deadlineType || "by");
+      setMonthScope(editingTask.monthScope || new Date().toISOString().substring(0, 7));
+      setDueDate(editingTask.dueDate || new Date().toISOString().split("T")[0]);
+      setSelectedParentId(editingTask.parentTaskId || null);
+    } else {
+      setTitle("");
+      setSelectedParentId(parentTaskId);
+      setTaskScope(defaultScope);
+    }
+  }, [editingTask, parentTaskId, defaultScope, isOpen]);
 
   if (!isOpen) return null;
 
@@ -75,7 +78,6 @@ export default function TaskFormModal({
 
       if (taskScope === "yearly") {
         body.yearScope = yearScope;
-        // Set due date to end of academic year
         if (yearScope === "3rd-year") {
           body.dueDate = "2027-07-31";
         } else {
@@ -84,13 +86,15 @@ export default function TaskFormModal({
       } else if (taskScope === "monthly") {
         body.monthScope = monthScope;
       } else {
-        // daily
         body.dueDate = dueDate;
         body.deadlineType = deadlineType;
       }
 
-      const res = await fetch("/api/tasks", {
-        method: "POST",
+      const url = editingTask ? `/api/tasks/${editingTask.id}` : "/api/tasks";
+      const method = editingTask ? "PUT" : "POST";
+
+      const res = await fetch(url, {
+        method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
@@ -107,7 +111,7 @@ export default function TaskFormModal({
     }
   };
 
-  const selectedAreaColor = LIFE_AREAS.find((a) => a.id === lifeArea)?.color || "#4ae176";
+  const selectedAreaColor = LIFE_AREA_MAP.get(lifeArea)?.color || "#4ae176";
 
   return (
     <div
@@ -138,7 +142,9 @@ export default function TaskFormModal({
       >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.5rem" }}>
           <h3 style={{ fontSize: "1.2rem", fontWeight: 800 }}>
-            {selectedParentId
+            {editingTask
+              ? "Edit Task"
+              : selectedParentId
               ? "Add Subtask"
               : taskScope === "yearly"
               ? "New Yearly Goal"
@@ -152,8 +158,7 @@ export default function TaskFormModal({
         </div>
 
         <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
-          {/* Task Scope Selector */}
-          {!selectedParentId && (
+          {!selectedParentId && !editingTask && (
             <div>
               <label style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: "0.4rem", display: "block" }}>
                 TASK SCOPE
@@ -186,7 +191,6 @@ export default function TaskFormModal({
             </div>
           )}
 
-          {/* Title */}
           <div>
             <label style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: "0.4rem", display: "block" }}>
               TITLE
@@ -215,7 +219,6 @@ export default function TaskFormModal({
             />
           </div>
 
-          {/* Life Area Color Picker */}
           <div>
             <label style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: "0.4rem", display: "block" }}>
               LIFE AREA
@@ -236,13 +239,12 @@ export default function TaskFormModal({
                     border: lifeArea === area.id ? `2px solid ${area.color}` : "1px solid var(--border-color)",
                   }}
                 >
-                  {area.label}
+                  {area.name.split(" ")[0]}
                 </button>
               ))}
             </div>
           </div>
 
-          {/* Scope-specific Fields */}
           {taskScope === "yearly" && (
             <div>
               <label style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: "0.4rem", display: "block" }}>
@@ -250,8 +252,8 @@ export default function TaskFormModal({
               </label>
               <div style={{ display: "flex", gap: "0.5rem" }}>
                 {[
-                  { id: "3rd-year", label: "3rd Year (Aug 26 → Jul 27)" },
-                  { id: "4th-year", label: "4th Year (Aug 27 → Jul 28)" },
+                  { id: "3rd-year", label: "3rd Year" },
+                  { id: "4th-year", label: "4th Year" },
                 ].map((yr) => (
                   <button
                     key={yr.id}
@@ -358,7 +360,6 @@ export default function TaskFormModal({
             </div>
           )}
 
-          {/* Submit */}
           <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.75rem", marginTop: "0.5rem" }}>
             <button
               type="button"
@@ -382,10 +383,9 @@ export default function TaskFormModal({
                 backgroundColor: selectedAreaColor,
                 color: "#000",
                 fontWeight: 800,
-                boxShadow: `0 4px 15px ${selectedAreaColor}40`,
               }}
             >
-              {submitting ? "Saving..." : "Forge It"}
+              {submitting ? "Saving..." : editingTask ? "Update" : "Forge It"}
             </button>
           </div>
         </form>

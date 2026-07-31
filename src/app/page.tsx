@@ -1,7 +1,5 @@
 "use client";
 
-export const dynamic = "force-dynamic";
-
 import { useEffect, useState, useMemo } from "react";
 import {
   BookOpen,
@@ -17,6 +15,7 @@ import {
 import { soundManager } from "@/lib/sounds";
 import { TaskRecord, buildTaskTree } from "@/lib/task-tree";
 import TaskFormModal from "@/components/tasks/TaskFormModal";
+import { LIFE_AREAS, LifeAreaConfig } from "@/lib/constants";
 
 interface LifeCategory {
   id: string;
@@ -28,44 +27,15 @@ interface LifeCategory {
   glowClass: string;
 }
 
-const CATEGORIES: LifeCategory[] = [
-  {
-    id: "study",
-    name: "Deep Study",
-    icon: BookOpen,
-    color: "#4d8eff",
-    bgColor: "rgba(77, 142, 255, 0.1)",
-    borderColor: "rgba(77, 142, 255, 0.3)",
-    glowClass: "task-glow-study",
-  },
-  {
-    id: "gym",
-    name: "Physical Training",
-    icon: Dumbbell,
-    color: "#ffb3ad",
-    bgColor: "rgba(255, 179, 173, 0.1)",
-    borderColor: "rgba(255, 179, 173, 0.3)",
-    glowClass: "task-glow-gym",
-  },
-  {
-    id: "coding",
-    name: "Engineering & Output",
-    icon: Terminal,
-    color: "#4ae176",
-    bgColor: "rgba(74, 225, 118, 0.1)",
-    borderColor: "rgba(74, 225, 118, 0.3)",
-    glowClass: "task-glow-coding",
-  },
-  {
-    id: "career",
-    name: "Career & Ambition",
-    icon: Briefcase,
-    color: "#8b5cf6",
-    bgColor: "rgba(139, 92, 246, 0.1)",
-    borderColor: "rgba(139, 92, 246, 0.3)",
-    glowClass: "task-glow-career",
-  },
-];
+const CATEGORIES = LIFE_AREAS.map((area) => ({
+  id: area.id,
+  name: area.name,
+  icon: area.icon,
+  color: area.color,
+  bgColor: area.bgColor,
+  borderColor: area.bgColor.replace("0.15", "0.3"),
+  glowClass: area.glowClass,
+}));
 
 import { useForgedData } from "@/context/ForgedDataContext";
 
@@ -164,7 +134,6 @@ export default function TodayPage() {
             padding: "0.65rem 1.25rem",
             borderRadius: "10px",
             fontWeight: 700,
-            boxShadow: "0 4px 15px rgba(77, 142, 255, 0.25)",
           }}
         >
           <Plus size={18} />
@@ -181,7 +150,7 @@ export default function TodayPage() {
             {CATEGORIES.slice(0, 2).map((cat) => {
               const Icon = cat.icon;
               const catTasks = activeTasks.filter(
-                (t) => (t.lifeArea || "study").toLowerCase() === cat.id || cat.id === "study"
+                (t) => (t.lifeArea || "coding").toLowerCase() === cat.id
               );
 
               return (
@@ -204,7 +173,6 @@ export default function TodayPage() {
                       width: "4px",
                       height: "100%",
                       backgroundColor: cat.color,
-                      boxShadow: `0 0 15px ${cat.color}`,
                     }}
                   />
 
@@ -370,7 +338,6 @@ export default function TodayPage() {
                   width: "4px",
                   height: "100%",
                   backgroundColor: "#4ae176",
-                  boxShadow: "0 0 15px #4ae176",
                 }}
               />
 

@@ -3,11 +3,13 @@
 import { useEffect, useState } from "react";
 import { Search, Plus, X } from "lucide-react";
 import { soundManager } from "@/lib/sounds";
+import { useForgedData } from "@/context/ForgedDataContext";
 
 export default function CmdKQuickAdd() {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const { refreshData } = useForgedData();
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -45,7 +47,7 @@ export default function CmdKQuickAdd() {
         setQuery("");
         setIsOpen(false);
         soundManager.playCompletion();
-        window.location.reload();
+        refreshData();
       }
     } catch (err) {
       soundManager.playError();

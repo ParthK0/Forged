@@ -1,15 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronRight, ChevronDown, Plus, Trash2, Flame } from "lucide-react";
+import { ChevronRight, ChevronDown, Plus, Trash2, Flame, Edit2 } from "lucide-react";
 import { TaskTreeNode } from "@/lib/task-tree";
 import { soundManager } from "@/lib/sounds";
+import ConfirmDialog from "@/components/ConfirmDialog";
 
 interface TaskTreeItemProps {
   node: TaskTreeNode;
   onToggleComplete: (taskId: string) => void;
   onAddSubtask: (parentTaskId: string) => void;
   onDeleteTask: (taskId: string) => void;
+  onEditTask?: (task: TaskTreeNode) => void;
 }
 
 export default function TaskTreeItem({
@@ -17,14 +19,22 @@ export default function TaskTreeItem({
   onToggleComplete,
   onAddSubtask,
   onDeleteTask,
+  onEditTask,
 }: TaskTreeItemProps) {
   const [expanded, setExpanded] = useState(true);
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
 
   const hasChildren = node.children && node.children.length > 0;
 
   const handleToggle = (e: React.ChangeEvent<HTMLInputElement>) => {
     e.stopPropagation();
     onToggleComplete(node.id);
+  };
+
+  const handleConfirmDelete = () => {
+    soundManager.playError();
+    setIsConfirmOpen(false);
+    onDeleteTask(node.id);
   };
 
   return (
@@ -46,6 +56,7 @@ export default function TaskTreeItem({
           {/* Expand Toggle */}
           {hasChildren ? (
             <button
+              aria-label={expanded ? "Collapse subtasks" : "Expand subtasks"}
               onClick={() => {
                 soundManager.playClick();
                 setExpanded(!expanded);
@@ -61,6 +72,7 @@ export default function TaskTreeItem({
           {/* Complete Checkbox */}
           <input
             type="checkbox"
+            aria-label={`Mark task ${node.title} as completed`}
             checked={node.completed}
             onChange={handleToggle}
             style={{ width: "18px", height: "18px", cursor: "pointer", accentColor: "var(--accent-primary)" }}
@@ -128,12 +140,24 @@ export default function TaskTreeItem({
         </div>
 
         {/* Action Controls */}
-        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-          <span className="badge" style={{ backgroundColor: "rgba(255,255,255,0.05)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
+          <span className="badge" style={{ backgroundColor: "rgba(255,255,255,0.05)", fontSize: "0.72rem" }}>
             {node.lifeArea}
           </span>
 
+          {onEditTask && (
+            <button
+              aria-label="Edit Task"
+              onClick={() => onEditTask(node)}
+              title="Edit Task"
+              style={{ padding: "0.35rem", color: "var(--text-secondary)", borderRadius: "4px" }}
+            >
+              <Edit2 size={15} />
+            </button>
+          )}
+
           <button
+            aria-label="Add Subtask"
             onClick={() => {
               soundManager.playWhoosh();
               onAddSubtask(node.id);
@@ -154,17 +178,29 @@ export default function TaskTreeItem({
           </button>
 
           <button
+            aria-label="Delete Task"
             onClick={() => {
-              soundManager.playError();
-              onDeleteTask(node.id);
+              soundManager.playClick();
+              setIsConfirmOpen(true);
             }}
             title="Delete Task"
             style={{ padding: "0.35rem", color: "var(--text-muted)", borderRadius: "4px" }}
           >
-            <Trash2 size={16} />
+            <Trash2 size={15} />
           </button>
         </div>
       </div>
+
+      {/* Confirmation Dialog */}
+      <ConfirmDialog
+        isOpen={isConfirmOpen}
+        title="Delete Task?"
+        message={`Are you sure you want to delete "${node.title}"? ${hasChildren ? "All subtasks will also be deleted." : ""}`}
+        confirmLabel="Delete"
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setIsConfirmOpen(false)}
+        isDanger={true}
+      />
 
       {/* Render Subtasks Recursively */}
       {hasChildren && expanded && (
@@ -176,6 +212,7 @@ export default function TaskTreeItem({
               onToggleComplete={onToggleComplete}
               onAddSubtask={onAddSubtask}
               onDeleteTask={onDeleteTask}
+              onEditTask={onEditTask}
             />
           ))}
         </div>

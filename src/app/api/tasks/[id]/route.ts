@@ -30,10 +30,22 @@ export async function PUT(
     const { id } = await params;
     const body = await req.json();
 
+    const ALLOWED_FIELDS = [
+      "title", "lifeArea", "type", "taskScope", "yearScope",
+      "deadlineType", "monthScope", "dueDate", "scheduledTime",
+      "estimatedDuration", "recurrence", "goalId", "completed",
+      "sortOrder", "parentTaskId", "streakCount", "bestStreak"
+    ];
+
+    const updates: Record<string, any> = {};
+    for (const key of ALLOWED_FIELDS) {
+      if (key in body) updates[key] = body[key];
+    }
+
     const [updatedTask] = await db
       .update(tasks)
       .set({
-        ...body,
+        ...updates,
         updatedAt: new Date(),
       })
       .where(eq(tasks.id, id))

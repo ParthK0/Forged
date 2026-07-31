@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { initDb } from "@/db/init";
 import { tasks } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { createTaskSchema } from "@/lib/validation";
 
 export async function GET(
   req: Request,
@@ -30,10 +31,18 @@ export async function POST(
     const { id } = await params;
     const body = await req.json();
 
+    const validation = createTaskSchema.safeParse(body);
+    if (!validation.success) {
+      return NextResponse.json(
+        { error: "Validation failed", details: validation.error.flatten() },
+        { status: 400 }
+      );
+    }
+
     const [newChild] = await db
       .insert(tasks)
       .values({
-        ...body,
+        ...validation.data,
         parentTaskId: id,
       })
       .returning();

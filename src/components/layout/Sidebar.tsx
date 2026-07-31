@@ -24,8 +24,7 @@ const navItems = [
   { name: "Monthly Habits", path: "/monthly-plan", icon: CalendarDays },
   { name: "Yearly Goals", path: "/yearly", icon: Milestone },
   { name: "Analytics", path: "/analytics", icon: BarChart3 },
-  { name: "Visual Goals", path: "/goals", icon: Target },
-  { name: "Flow Boards", path: "/boards", icon: Layout },
+  { name: "Visual Canvas", path: "/boards", icon: Target },
   { name: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
 ];
 
@@ -49,31 +48,57 @@ export default function Sidebar() {
   return (
     <aside className="sidebar">
       {/* Brand Header */}
-      <div className="sidebar-logo" style={{ display: "flex", alignItems: "center", gap: "0.85rem" }}>
-        <img
-          src="/logo.png"
-          alt="Forged Brand Logo"
-          style={{
-            width: "42px",
-            height: "42px",
-            borderRadius: "10px",
-            objectFit: "cover",
-            border: "1px solid rgba(173, 198, 255, 0.4)",
-            boxShadow: "0 0 15px rgba(77, 142, 255, 0.35)",
-          }}
-        />
+      <div className="sidebar-logo" style={{ display: "flex", alignItems: "center", gap: "0.9rem", paddingLeft: "0.25rem" }}>
         <div>
-          <div className="sidebar-logo-text">[forged]</div>
-          <div
+          <img
+            src="/logo.png"
+            alt="Forged Brand Logo"
             style={{
-              fontSize: "0.65rem",
-              fontWeight: 700,
-              color: "var(--text-muted)",
-              letterSpacing: "0.15em",
+              width: "44px",
+              height: "44px",
+              borderRadius: "10px",
+              objectFit: "cover",
+              border: "1px solid var(--border-subtle)",
+              display: "block",
+            }}
+          />
+        </div>
+        <div>
+          <div
+            className="sidebar-logo-text"
+            style={{
+              fontSize: "1.35rem",
+              fontWeight: 900,
+              letterSpacing: "0.02em",
               textTransform: "uppercase",
-              marginTop: "2px",
+              color: "#ffffff",
+              lineHeight: 1.1,
             }}
           >
+            FORGED
+          </div>
+          <div
+            style={{
+              fontSize: "0.62rem",
+              fontWeight: 800,
+              color: "var(--accent-blue)",
+              letterSpacing: "0.18em",
+              textTransform: "uppercase",
+              marginTop: "3px",
+              display: "flex",
+              alignItems: "center",
+              gap: "0.3rem",
+            }}
+          >
+            <span
+              style={{
+                width: "5px",
+                height: "5px",
+                borderRadius: "50%",
+                backgroundColor: "var(--accent-green)",
+                display: "inline-block",
+              }}
+            />
             Peak Performance
           </div>
         </div>
@@ -114,7 +139,6 @@ export default function Sidebar() {
             alignItems: "center",
             justifyContent: "center",
             gap: "0.4rem",
-            boxShadow: "0 4px 15px rgba(77, 142, 255, 0.25)",
           }}
         >
           <Plus size={18} />

@@ -7,13 +7,15 @@ import {
   Calendar,
   Target,
   Plus,
-  Clock,
-  CheckCircle2,
-  Flame,
+  Edit3,
+  Trash2,
+  FileText,
 } from "lucide-react";
 import { soundManager } from "@/lib/sounds";
 import { TaskRecord } from "@/lib/task-tree";
 import TaskFormModal from "@/components/tasks/TaskFormModal";
+import ConfirmDialog from "@/components/ConfirmDialog";
+import NotesSidebar from "@/components/NotesSidebar";
 
 const AREA_COLORS: Record<string, string> = {
   coding: "#4ae176",
@@ -25,6 +27,8 @@ const AREA_COLORS: Record<string, string> = {
   health: "#14b8a6",
   creative: "#f59e0b",
 };
+
+const MONTH_NAMES_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 interface YearTimeline {
   id: string;
@@ -52,7 +56,10 @@ export default function YearlyPage() {
   const [allTasks, setAllTasks] = useState<TaskRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingTask, setEditingTask] = useState<TaskRecord | null>(null);
+  const [taskToDelete, setTaskToDelete] = useState<TaskRecord | null>(null);
   const [selectedYearTab, setSelectedYearTab] = useState("3rd-year");
+  const [isNotesOpen, setIsNotesOpen] = useState(false);
 
   const loadTasks = async () => {
     try {
@@ -78,21 +85,9 @@ export default function YearlyPage() {
   }, [allTasks, selectedYearTab]);
 
   const activeTimeline = YEAR_TIMELINES.find((t) => t.id === selectedYearTab)!;
-
-  // Timeline progress
-  const now = new Date();
   const timelineStart = activeTimeline.startDate.getTime();
   const timelineEnd = activeTimeline.endDate.getTime();
   const totalDuration = timelineEnd - timelineStart;
-  const elapsed = Math.max(0, Math.min(now.getTime() - timelineStart, totalDuration));
-  const timelineProgress = Math.round((elapsed / totalDuration) * 100);
-  const daysRemaining = Math.max(0, Math.ceil((timelineEnd - now.getTime()) / (1000 * 60 * 60 * 24)));
-  const totalDays = Math.ceil(totalDuration / (1000 * 60 * 60 * 24));
-
-  // Completion stats
-  const completedCount = yearlyTasks.filter((t) => t.completed).length;
-  const totalCount = yearlyTasks.length;
-  const completionPercent = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
 
   // Month labels for Gantt axis
   const ganttMonths = useMemo(() => {
@@ -100,7 +95,7 @@ export default function YearlyPage() {
     const d = new Date(activeTimeline.startDate);
     while (d <= activeTimeline.endDate) {
       months.push({
-        label: d.toLocaleString("default", { month: "short" }),
+        label: `${MONTH_NAMES_SHORT[d.getMonth()]} '${d.getFullYear().toString().slice(-2)}`,
         date: new Date(d),
       });
       d.setMonth(d.getMonth() + 1);
@@ -108,18 +103,19 @@ export default function YearlyPage() {
     return months;
   }, [selectedYearTab]);
 
-  const handleToggleTask = async (task: TaskRecord) => {
+  const handleDeleteTaskConfirm = async () => {
+    if (!taskToDelete) return;
     soundManager.playClick();
     try {
-      await fetch("/api/completions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ taskId: task.id }),
-      });
-      soundManager.playCompletion();
-      loadTasks();
+      const res = await fetch(`/api/tasks/${taskToDelete.id}`, { method: "DELETE" });
+      if (res.ok) {
+        soundManager.playCompletion();
+        loadTasks();
+      }
     } catch (err) {
       soundManager.playError();
+    } finally {
+      setTaskToDelete(null);
     }
   };
 
@@ -130,50 +126,57 @@ export default function YearlyPage() {
 
     const startPct = Math.max(0, Math.min(100, ((createdDate.getTime() - timelineStart) / totalDuration) * 100));
     const endPct = Math.max(0, Math.min(100, ((dueDate.getTime() - timelineStart) / totalDuration) * 100));
-    const width = Math.max(2, endPct - startPct);
+    const width = Math.max(4, endPct - startPct);
 
     return { left: `${startPct}%`, width: `${width}%` };
   };
 
   // Today marker position
+  const now = new Date();
+  const elapsed = Math.max(0, Math.min(now.getTime() - timelineStart, totalDuration));
   const todayPct = Math.max(0, Math.min(100, (elapsed / totalDuration) * 100));
 
   return (
     <div>
       {/* Header */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "2rem" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.5rem" }}>
         <div>
           <h2 style={{ fontSize: "1.75rem", fontWeight: 900, letterSpacing: "-0.03em" }}>
-            Yearly Goals Timeline
+            Yearly Goals Roadmap
           </h2>
           <p style={{ color: "var(--text-secondary)", marginTop: "0.2rem", fontSize: "0.9rem" }}>
-            Academic year Gantt overview · {daysRemaining} days remaining
+            Academic year target Gantt chart · Visualizing long-term objectives
           </p>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
-          {/* Completion Stat */}
-          <div
+        <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
+          <button
+            onClick={() => {
+              soundManager.playClick();
+              setIsNotesOpen(true);
+            }}
             style={{
-              backgroundColor: "var(--bg-card-high)",
-              border: "1px solid var(--border-color)",
-              borderRadius: "12px",
-              padding: "0.5rem 1rem",
               display: "flex",
               alignItems: "center",
               gap: "0.4rem",
+              backgroundColor: "var(--bg-card)",
+              border: "1px solid var(--border-subtle)",
+              color: "var(--text-primary)",
+              padding: "0.6rem 1.1rem",
+              borderRadius: "10px",
+              fontWeight: 700,
+              fontSize: "0.85rem",
+              cursor: "pointer",
             }}
           >
-            <Target size={14} style={{ color: "var(--accent-green)" }} />
-            <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 700 }}>DONE</span>
-            <span style={{ fontSize: "1.1rem", fontWeight: 900, color: "var(--accent-green)" }}>
-              {completedCount}/{totalCount}
-            </span>
-          </div>
+            <FileText size={16} style={{ color: "var(--accent-blue)" }} />
+            <span>Yearly Notes</span>
+          </button>
 
           <button
             onClick={() => {
               soundManager.playWhoosh();
+              setEditingTask(null);
               setIsModalOpen(true);
             }}
             style={{
@@ -181,12 +184,12 @@ export default function YearlyPage() {
               alignItems: "center",
               gap: "0.4rem",
               backgroundColor: "var(--accent-blue)",
-              color: "#00285d",
+              color: "#000",
               padding: "0.6rem 1.1rem",
               borderRadius: "10px",
-              fontWeight: 700,
+              fontWeight: 800,
               fontSize: "0.85rem",
-              boxShadow: "0 4px 15px rgba(77, 142, 255, 0.25)",
+              cursor: "pointer",
             }}
           >
             <Plus size={16} />
@@ -196,63 +199,36 @@ export default function YearlyPage() {
       </div>
 
       {/* Year Tabs */}
-      <div style={{ display: "flex", gap: "0.5rem", marginBottom: "1.75rem" }}>
-        {YEAR_TIMELINES.map((yt) => (
-          <button
-            key={yt.id}
-            onClick={() => {
-              soundManager.playClick();
-              setSelectedYearTab(yt.id);
-            }}
-            style={{
-              padding: "0.6rem 1.25rem",
-              borderRadius: "10px",
-              fontSize: "0.88rem",
-              fontWeight: 800,
-              backgroundColor: selectedYearTab === yt.id ? "var(--accent-blue)" : "var(--bg-card)",
-              color: selectedYearTab === yt.id ? "#00285d" : "var(--text-secondary)",
-              border: selectedYearTab === yt.id ? "none" : "1px solid var(--border-subtle)",
-            }}
-          >
-            {yt.label} ({yt.startDate.toLocaleString("default", { month: "short", year: "2-digit" })} → {yt.endDate.toLocaleString("default", { month: "short", year: "2-digit" })})
-          </button>
-        ))}
-      </div>
-
-      {/* Timeline Progress Bar */}
-      <div
-        style={{
-          backgroundColor: "var(--bg-card)",
-          borderRadius: "16px",
-          padding: "1.25rem 1.5rem",
-          border: "1px solid var(--border-subtle)",
-          marginBottom: "1.5rem",
-        }}
-      >
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem" }}>
-          <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase" }}>
-            ACADEMIC YEAR PROGRESS
-          </span>
-          <span style={{ fontSize: "0.85rem", fontWeight: 800, color: "var(--accent-blue)" }}>
-            {timelineProgress}% · Day {Math.ceil(elapsed / (1000 * 60 * 60 * 24))} of {totalDays}
-          </span>
-        </div>
-        <div style={{ width: "100%", height: "10px", backgroundColor: "var(--bg-primary)", borderRadius: "5px", overflow: "hidden" }}>
-          <div
-            style={{
-              width: `${timelineProgress}%`,
-              height: "100%",
-              backgroundColor: "var(--accent-blue)",
-              borderRadius: "5px",
-              transition: "width 0.5s ease",
-              boxShadow: "0 0 12px rgba(77, 142, 255, 0.5)",
-            }}
-          />
-        </div>
+      <div style={{ display: "flex", gap: "0.5rem", marginBottom: "1.5rem" }}>
+        {YEAR_TIMELINES.map((yt) => {
+          const startLabel = `${MONTH_NAMES_SHORT[yt.startDate.getMonth()]} '${yt.startDate.getFullYear().toString().slice(-2)}`;
+          const endLabel = `${MONTH_NAMES_SHORT[yt.endDate.getMonth()]} '${yt.endDate.getFullYear().toString().slice(-2)}`;
+          return (
+            <button
+              key={yt.id}
+              onClick={() => {
+                soundManager.playClick();
+                setSelectedYearTab(yt.id);
+              }}
+              style={{
+                padding: "0.6rem 1.25rem",
+                borderRadius: "10px",
+                fontSize: "0.88rem",
+                fontWeight: 800,
+                backgroundColor: selectedYearTab === yt.id ? "var(--accent-blue)" : "var(--bg-card)",
+                color: selectedYearTab === yt.id ? "#00285d" : "var(--text-secondary)",
+                border: selectedYearTab === yt.id ? "none" : "1px solid var(--border-subtle)",
+                cursor: "pointer",
+              }}
+            >
+              {yt.label} ({startLabel} → {endLabel})
+            </button>
+          );
+        })}
       </div>
 
       {loading ? (
-        <div style={{ color: "var(--text-muted)", padding: "2rem 0" }}>Loading yearly goals...</div>
+        <div style={{ color: "var(--text-muted)", padding: "2rem 0" }}>Loading yearly goals roadmap...</div>
       ) : yearlyTasks.length === 0 ? (
         <div
           style={{
@@ -264,13 +240,13 @@ export default function YearlyPage() {
           }}
         >
           <Target size={48} style={{ color: "var(--text-muted)", margin: "0 auto 1rem" }} />
-          <h3 style={{ fontSize: "1.15rem", fontWeight: 800, marginBottom: "0.5rem" }}>No yearly goals yet</h3>
+          <h3 style={{ fontSize: "1.15rem", fontWeight: 800, marginBottom: "0.5rem" }}>No yearly goals set yet</h3>
           <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem" }}>
-            Click "Add Goal" to set your first academic year objective.
+            Click "Add Goal" to set your targets for {activeTimeline.label}.
           </p>
         </div>
       ) : (
-        /* Gantt Chart */
+        /* Standard Gantt Chart */
         <div
           style={{
             backgroundColor: "var(--bg-card)",
@@ -283,8 +259,8 @@ export default function YearlyPage() {
           <div style={{ display: "flex", borderBottom: "1px solid var(--border-subtle)", position: "relative" }}>
             <div
               style={{
-                width: "220px",
-                minWidth: "220px",
+                width: "180px",
+                minWidth: "180px",
                 padding: "0.75rem 1rem",
                 fontSize: "0.72rem",
                 fontWeight: 700,
@@ -295,7 +271,7 @@ export default function YearlyPage() {
                 borderRight: "1px solid var(--border-subtle)",
               }}
             >
-              GOAL
+              SECTION / AREA
             </div>
             <div style={{ flex: 1, display: "flex", position: "relative" }}>
               {ganttMonths.map((m, idx) => (
@@ -329,47 +305,78 @@ export default function YearlyPage() {
                 style={{
                   display: "flex",
                   borderBottom: "1px solid var(--border-subtle)",
-                  minHeight: "56px",
+                  minHeight: "54px",
                 }}
               >
-                {/* Task Name */}
+                {/* Section / Life Area Info */}
                 <div
                   style={{
-                    width: "220px",
-                    minWidth: "220px",
-                    padding: "0.65rem 1rem",
+                    width: "180px",
+                    minWidth: "180px",
+                    padding: "0.65rem 0.85rem",
                     display: "flex",
                     alignItems: "center",
-                    gap: "0.6rem",
+                    justifyContent: "space-between",
+                    gap: "0.5rem",
                     borderRight: "1px solid var(--border-subtle)",
                     backgroundColor: "var(--bg-card)",
                   }}
                 >
-                  <input
-                    type="checkbox"
-                    className="checkbox-custom"
-                    style={{ width: "18px", height: "18px" }}
-                    checked={task.completed}
-                    onClick={() => handleToggleTask(task)}
-                    readOnly
-                  />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div
+                  <span
+                    style={{
+                      fontSize: "0.75rem",
+                      fontWeight: 800,
+                      color: taskColor,
+                      backgroundColor: `${taskColor}15`,
+                      border: `1px solid ${taskColor}40`,
+                      padding: "0.25rem 0.55rem",
+                      borderRadius: "6px",
+                      textTransform: "capitalize",
+                      whiteSpace: "nowrap",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                    }}
+                  >
+                    {task.lifeArea}
+                  </span>
+
+                  {/* Actions */}
+                  <div style={{ display: "flex", gap: "0.2rem" }}>
+                    <button
+                      onClick={() => {
+                        soundManager.playClick();
+                        setEditingTask(task);
+                        setIsModalOpen(true);
+                      }}
+                      title="Edit Goal"
                       style={{
-                        fontSize: "0.85rem",
-                        fontWeight: 700,
-                        color: task.completed ? "var(--text-muted)" : "var(--text-primary)",
-                        textDecoration: task.completed ? "line-through" : "none",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
+                        padding: "0.2rem",
+                        borderRadius: "4px",
+                        backgroundColor: "transparent",
+                        border: "none",
+                        color: "var(--text-muted)",
+                        cursor: "pointer",
                       }}
                     >
-                      {task.title}
-                    </div>
-                    <div style={{ fontSize: "0.68rem", color: taskColor, fontWeight: 600, marginTop: "1px" }}>
-                      {task.lifeArea}
-                    </div>
+                      <Edit3 size={13} />
+                    </button>
+                    <button
+                      onClick={() => {
+                        soundManager.playClick();
+                        setTaskToDelete(task);
+                      }}
+                      title="Delete Goal"
+                      style={{
+                        padding: "0.2rem",
+                        borderRadius: "4px",
+                        backgroundColor: "transparent",
+                        border: "none",
+                        color: "#ffb3ad",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <Trash2 size={13} />
+                    </button>
                   </div>
                 </div>
 
@@ -389,20 +396,22 @@ export default function YearlyPage() {
                   </div>
 
                   {/* Today marker */}
-                  <div
-                    style={{
-                      position: "absolute",
-                      left: `${todayPct}%`,
-                      top: 0,
-                      bottom: 0,
-                      width: "2px",
-                      backgroundColor: "var(--accent-red)",
-                      zIndex: 3,
-                      boxShadow: "0 0 6px rgba(255, 179, 173, 0.6)",
-                    }}
-                  />
+                  {todayPct > 0 && todayPct < 100 && (
+                    <div
+                      style={{
+                        position: "absolute",
+                        left: `${todayPct}%`,
+                        top: 0,
+                        bottom: 0,
+                        width: "2px",
+                        backgroundColor: "var(--accent-red)",
+                        zIndex: 3,
+                      }}
+                      title="Current Date"
+                    />
+                  )}
 
-                  {/* Task Bar */}
+                  {/* Goal Gantt Target Bar */}
                   <div
                     style={{
                       position: "absolute",
@@ -410,21 +419,21 @@ export default function YearlyPage() {
                       transform: "translateY(-50%)",
                       left: bar.left,
                       width: bar.width,
-                      height: "24px",
-                      backgroundColor: task.completed ? `${taskColor}40` : `${taskColor}30`,
+                      height: "28px",
+                      backgroundColor: `${taskColor}30`,
                       border: `2px solid ${taskColor}`,
                       borderRadius: "6px",
                       zIndex: 2,
-                      boxShadow: task.completed ? "none" : `0 0 10px ${taskColor}30`,
                       display: "flex",
                       alignItems: "center",
-                      paddingLeft: "0.4rem",
+                      padding: "0 0.65rem",
                       overflow: "hidden",
                     }}
+                    title={`${task.title} (${task.lifeArea})`}
                   >
-                    {task.completed && (
-                      <CheckCircle2 size={14} style={{ color: taskColor, flexShrink: 0 }} />
-                    )}
+                    <span style={{ fontSize: "0.78rem", fontWeight: 800, color: "#fff", whiteSpace: "nowrap" }}>
+                      {task.title}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -433,15 +442,43 @@ export default function YearlyPage() {
         </div>
       )}
 
-      {/* Modal */}
+      {/* Task Modal for Adding & Editing Yearly Goals */}
       {isModalOpen && (
         <TaskFormModal
           isOpen={isModalOpen}
           defaultScope="yearly"
-          onClose={() => setIsModalOpen(false)}
-          onSuccess={() => loadTasks()}
+          editingTask={editingTask}
+          onClose={() => {
+            setIsModalOpen(false);
+            setEditingTask(null);
+          }}
+          onSuccess={() => {
+            loadTasks();
+            setIsModalOpen(false);
+            setEditingTask(null);
+          }}
         />
       )}
+
+      {/* Delete Goal Confirmation */}
+      <ConfirmDialog
+        isOpen={!!taskToDelete}
+        title="Delete Yearly Goal"
+        message={`Are you sure you want to remove the goal "${taskToDelete?.title}" from your roadmap?`}
+        confirmLabel="Delete Goal"
+        onConfirm={handleDeleteTaskConfirm}
+        onCancel={() => setTaskToDelete(null)}
+      />
+
+      {/* Yearly Notes Slide-in Right Sidebar Drawer */}
+      <NotesSidebar
+        isOpen={isNotesOpen}
+        scopeType="yearly"
+        scopeKey={selectedYearTab}
+        title={`Yearly Notes (${selectedYearTab.toUpperCase()})`}
+        subtitle="Record strategic roadmap notes and long-term aims"
+        onClose={() => setIsNotesOpen(false)}
+      />
     </div>
   );
 }

@@ -3,6 +3,8 @@ import Sidebar from "@/components/layout/Sidebar";
 import Header from "@/components/layout/Header";
 import CmdKQuickAdd from "@/components/layout/CmdKQuickAdd";
 import { ForgedDataProvider } from "@/context/ForgedDataContext";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { ToastProvider } from "@/context/ToastContext";
 
 export const metadata = {
   title: "Forged — Personal Productivity & Visual Task Decomposition",
@@ -21,16 +23,20 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        <ForgedDataProvider>
-          <div className="app-shell">
-            <Sidebar />
-            <div className="main-content">
-              <Header />
-              <main className="page-container">{children}</main>
-            </div>
-          </div>
-          <CmdKQuickAdd />
-        </ForgedDataProvider>
+        <ErrorBoundary>
+          <ToastProvider>
+            <ForgedDataProvider>
+              <div className="app-shell">
+                <Sidebar />
+                <div className="main-content">
+                  <Header />
+                  <main className="page-container">{children}</main>
+                </div>
+              </div>
+              <CmdKQuickAdd />
+            </ForgedDataProvider>
+          </ToastProvider>
+        </ErrorBoundary>
       </body>
     </html>
   );
