@@ -44,8 +44,8 @@ export const tasks = pgTable("tasks", {
     onDelete: "cascade",
   }),
   title: text("title").notNull(),
-  lifeArea: text("life_area").notNull().default("coding"),
-  type: text("type").notNull().default("task"),
+  lifeArea: text("life_area").$type<typeof lifeAreaEnum.enumValues[number]>().notNull().default("coding"),
+  type: text("type").$type<typeof taskTypeEnum.enumValues[number]>().notNull().default("task"),
   taskScope: text("task_scope").notNull().default("daily"), // yearly | monthly | daily
   yearScope: text("year_scope"), // 3rd-year | 4th-year
   deadlineType: text("deadline_type").default("by"), // by = complete BY date | on = complete ON date
@@ -73,11 +73,22 @@ export const completions = pgTable("completions", {
   onTime: boolean("on_time").notNull().default(true),
 });
 
+// Habit Time Logs Table
+export const habitTimeLogs = pgTable("habit_time_logs", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  taskId: uuid("task_id")
+    .notNull()
+    .references(() => tasks.id, { onDelete: "cascade" }),
+  logDate: text("log_date").notNull(), // YYYY-MM-DD
+  minutes: integer("minutes").notNull().default(0),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
 // Goals Table
 export const goals = pgTable("goals", {
   id: uuid("id").defaultRandom().primaryKey(),
   title: text("title").notNull(),
-  period: text("period").notNull().default("monthly"), // weekly, monthly, yearly
+  period: text("period").$type<typeof goalPeriodEnum.enumValues[number]>().notNull().default("monthly"), // weekly, monthly, yearly
   parentGoalId: uuid("parent_goal_id").references((): AnyPgColumn => goals.id, {
     onDelete: "cascade",
   }),
@@ -100,7 +111,7 @@ export const canvasNodes = pgTable("canvas_nodes", {
   boardId: uuid("board_id")
     .notNull()
     .references(() => boards.id, { onDelete: "cascade" }),
-  type: text("type").notNull().default("note"),
+  type: text("type").$type<typeof canvasNodeTypeEnum.enumValues[number]>().notNull().default("note"),
   taskId: uuid("task_id").references(() => tasks.id, { onDelete: "set null" }),
   content: text("content"),
   positionX: doublePrecision("position_x").notNull().default(0),
@@ -132,6 +143,15 @@ export const dashboardLayout = pgTable("dashboard_layout", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
+// Period Notes Table (Monthly & Yearly notes)
+export const periodNotes = pgTable("period_notes", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  scopeType: text("scope_type").notNull(), // 'monthly' | 'yearly'
+  scopeKey: text("scope_key").notNull(),   // 'YYYY-MM' or '3rd-year'
+  content: text("content").notNull().default(""),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
 // Relations
 export const tasksRelations = relations(tasks, ({ one, many }) => ({
   parent: one(tasks, {
@@ -152,6 +172,13 @@ export const tasksRelations = relations(tasks, ({ one, many }) => ({
 export const completionsRelations = relations(completions, ({ one }) => ({
   task: one(tasks, {
     fields: [completions.taskId],
+    references: [tasks.id],
+  }),
+}));
+
+export const habitTimeLogsRelations = relations(habitTimeLogs, ({ one }) => ({
+  task: one(tasks, {
+    fields: [habitTimeLogs.taskId],
     references: [tasks.id],
   }),
 }));

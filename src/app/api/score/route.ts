@@ -1,16 +1,9 @@
 import { NextResponse } from "next/server";
-import { db } from "@/db";
-import { initDb } from "@/db/init";
-import { tasks, completions } from "@/db/schema";
-import { computeGlobalScore } from "@/lib/score";
+import { calculateGlobalScore } from "@/services/score";
 
 export async function GET() {
   try {
-    await initDb();
-    const allTasks = await db.select().from(tasks);
-    const allCompletions = await db.select().from(completions);
-
-    const scoreData = computeGlobalScore(allCompletions, allTasks);
+    const scoreData = await calculateGlobalScore();
     return NextResponse.json(scoreData);
   } catch (error) {
     console.error("GET /api/score error:", error);

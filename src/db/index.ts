@@ -31,6 +31,6 @@ const globalForDb = globalThis as unknown as {
 
 export const db = globalForDb.db ?? getDbInstance();
 
-if (process.env.NODE_NODE_ENV !== "production") {
+if (process.env.NODE_ENV !== "production") {
   globalForDb.db = db;
 }
