@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { initDb } from "@/db/init";
 import { goals } from "@/db/schema";
+import { createGoalSchema } from "@/lib/validation";
 
 export async function GET() {
   try {
@@ -17,8 +18,17 @@ export async function GET() {
 export async function POST(req: Request) {
   try {
     await initDb();
-    const body = await req.json();
-    const [newGoal] = await db.insert(goals).values(body).returning();
+    const json = await req.json();
+    const parseResult = createGoalSchema.safeParse(json);
+
+    if (!parseResult.success) {
+      return NextResponse.json(
+        { error: "Validation failed", details: parseResult.error.flatten() },
+        { status: 400 }
+      );
+    }
+
+    const [newGoal] = await db.insert(goals).values(parseResult.data).returning();
     return NextResponse.json(newGoal, { status: 201 });
   } catch (error) {
     console.error("POST /api/goals error:", error);

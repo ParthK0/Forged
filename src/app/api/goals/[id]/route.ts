@@ -29,10 +29,15 @@ export async function PUT(
     await initDb();
     const { id } = await params;
     const body = await req.json();
+    const ALLOWED_GOAL_FIELDS = ["title", "period", "parentGoalId", "startDate", "endDate"];
+    const updates: Record<string, any> = {};
+    for (const key of ALLOWED_GOAL_FIELDS) {
+      if (key in body) updates[key] = body[key];
+    }
 
     const [updatedGoal] = await db
       .update(goals)
-      .set(body)
+      .set(updates)
       .where(eq(goals.id, id))
       .returning();
 

@@ -41,36 +41,38 @@ export async function PUT(
     const { id } = await params;
     const { nodes, edges } = await req.json();
 
-    // Clear existing nodes & edges for this board
-    await db.delete(canvasNodes).where(eq(canvasNodes.boardId, id));
-    await db.delete(canvasEdges).where(eq(canvasEdges.boardId, id));
+    await db.transaction(async (tx) => {
+      // Clear existing nodes & edges for this board atomically
+      await tx.delete(canvasEdges).where(eq(canvasEdges.boardId, id));
+      await tx.delete(canvasNodes).where(eq(canvasNodes.boardId, id));
 
-    // Save new nodes
-    if (Array.isArray(nodes) && nodes.length > 0) {
-      await db.insert(canvasNodes).values(
-        nodes.map((n: any) => ({
-          boardId: id,
-          type: n.type || "note",
-          taskId: n.data?.taskId || null,
-          content: n.data?.content || "",
-          positionX: n.position.x,
-          positionY: n.position.y,
-          width: n.width || 200,
-          height: n.height || 120,
-        }))
-      );
-    }
+      // Save new nodes
+      if (Array.isArray(nodes) && nodes.length > 0) {
+        await tx.insert(canvasNodes).values(
+          nodes.map((n: any) => ({
+            boardId: id,
+            type: n.type || "note",
+            taskId: n.data?.taskId || null,
+            content: n.data?.content || "",
+            positionX: typeof n.position?.x === "number" ? n.position.x : 0,
+            positionY: typeof n.position?.y === "number" ? n.position.y : 0,
+            width: n.width || 200,
+            height: n.height || 120,
+          }))
+        );
+      }
 
-    // Save new edges
-    if (Array.isArray(edges) && edges.length > 0) {
-      await db.insert(canvasEdges).values(
-        edges.map((e: any) => ({
-          boardId: id,
-          sourceNodeId: e.source,
-          targetNodeId: e.target,
-        }))
-      );
-    }
+      // Save new edges
+      if (Array.isArray(edges) && edges.length > 0) {
+        await tx.insert(canvasEdges).values(
+          edges.map((e: any) => ({
+            boardId: id,
+            sourceNodeId: e.source,
+            targetNodeId: e.target,
+          }))
+        );
+      }
+    });
 
     return NextResponse.json({ success: true });
   } catch (error) {
