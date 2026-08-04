@@ -21,22 +21,15 @@ export async function POST(req: NextRequest) {
 
     const { taskId, date, minutes } = parsed.data;
 
-    if (minutes === 0) {
-      // Remove the log entry
-      await db.execute(
-        sql.raw(`DELETE FROM habit_time_logs WHERE task_id = '${taskId}' AND log_date = '${date}'`)
-      );
-    } else {
-      // Upsert: insert or update if already exists
-      await db.execute(
-        sql.raw(
-          `INSERT INTO habit_time_logs (task_id, log_date, minutes)
-           VALUES ('${taskId}', '${date}', ${minutes})
-           ON CONFLICT (task_id, log_date)
-           DO UPDATE SET minutes = ${minutes}`
-        )
-      );
-    }
+    // Upsert: insert or update if already exists (including 0 minutes)
+    await db.execute(
+      sql.raw(
+        `INSERT INTO habit_time_logs (task_id, log_date, minutes)
+         VALUES ('${taskId}', '${date}', ${minutes})
+         ON CONFLICT (task_id, log_date)
+         DO UPDATE SET minutes = ${minutes}`
+      )
+    );
 
     return NextResponse.json({ ok: true });
   } catch (err) {

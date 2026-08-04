@@ -73,6 +73,35 @@ export async function GET(req: NextRequest) {
         if (!timeLogMap[row.task_id]) timeLogMap[row.task_id] = {};
         timeLogMap[row.task_id][row.log_date] = row.minutes;
       });
+
+      // Auto-default past completed days (dateStr < todayStr) without time log to 0 for active tasks
+      const todayStr = new Date().toISOString().split("T")[0];
+      monthlyTasks.forEach((t) => {
+        if (!timeLogMap[t.id]) timeLogMap[t.id] = {};
+
+        let startDay = 1;
+        if (t.createdAt) {
+          const cDate = new Date(t.createdAt);
+          const cYear = cDate.getFullYear();
+          const cMonth = String(cDate.getMonth() + 1).padStart(2, "0");
+          const cKey = `${cYear}-${cMonth}`;
+
+          if (cKey === month) {
+            startDay = cDate.getDate();
+          } else if (cKey > month) {
+            startDay = 999;
+          }
+        }
+
+        const [yStr, mStr] = month.split("-");
+        const maxDay = new Date(parseInt(yStr), parseInt(mStr), 0).getDate();
+        for (let d = startDay; d <= maxDay; d++) {
+          const dayStr = `${month}-${String(d).padStart(2, "0")}`;
+          if (dayStr < todayStr && timeLogMap[t.id][dayStr] === undefined) {
+            timeLogMap[t.id][dayStr] = 0;
+          }
+        }
+      });
     }
 
     // 4. Calculate completion stats

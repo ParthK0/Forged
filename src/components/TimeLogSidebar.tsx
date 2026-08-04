@@ -8,6 +8,7 @@ const MONTH_NAMES_LONG = ["January", "February", "March", "April", "May", "June"
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 const QUICK_TIMES = [
+  { label: "0 min", minutes: 0 },
   { label: "15 min", minutes: 15 },
   { label: "30 min", minutes: 30 },
   { label: "45 min", minutes: 45 },
@@ -23,6 +24,7 @@ interface TimeLogSidebarProps {
   lifeArea: string;
   dateStr: string; // YYYY-MM-DD
   estimatedMinutes?: number;
+  existingMinutes?: number;
   onLogTime: (minutes: number) => Promise<void>;
   onSkip: () => Promise<void>;
   onClose: () => void;
@@ -35,12 +37,14 @@ export default function TimeLogSidebar({
   lifeArea,
   dateStr,
   estimatedMinutes,
+  existingMinutes,
   onLogTime,
   onSkip,
   onClose,
 }: TimeLogSidebarProps) {
-  const [hours, setHours] = useState(estimatedMinutes ? Math.floor(estimatedMinutes / 60) : 0);
-  const [minutes, setMinutes] = useState(estimatedMinutes ? estimatedMinutes % 60 : 0);
+  const initialMins = existingMinutes !== undefined ? existingMinutes : (estimatedMinutes || 0);
+  const [hours, setHours] = useState(Math.floor(initialMins / 60));
+  const [minutes, setMinutes] = useState(initialMins % 60);
   const [saving, setSaving] = useState(false);
 
   const totalMinutes = hours * 60 + minutes;
@@ -58,7 +62,6 @@ export default function TimeLogSidebar({
   };
 
   const handleLogTime = async () => {
-    if (totalMinutes === 0) return;
     setSaving(true);
     soundManager.playClick();
     try {
@@ -274,28 +277,32 @@ export default function TimeLogSidebar({
           </div>
 
           {/* Total Preview */}
-          {totalMinutes > 0 && (
-            <div
-              style={{
-                backgroundColor: `${taskColor}12`,
-                border: `1px solid ${taskColor}35`,
-                borderRadius: "12px",
-                padding: "0.75rem 1rem",
-                display: "flex",
-                alignItems: "center",
-                gap: "0.6rem",
-                marginBottom: "1.5rem",
-              }}
-            >
-              <Clock size={16} style={{ color: taskColor }} />
-              <span style={{ fontWeight: 800, color: taskColor, fontSize: "0.95rem" }}>
-                {hours > 0 ? `${hours}h ` : ""}{minutes > 0 ? `${minutes}m` : ""}
-                <span style={{ color: "var(--text-muted)", fontWeight: 600, fontSize: "0.8rem", marginLeft: "0.4rem" }}>
-                  total logged
-                </span>
+          <div
+            style={{
+              backgroundColor: `${taskColor}12`,
+              border: `1px solid ${taskColor}35`,
+              borderRadius: "12px",
+              padding: "0.75rem 1rem",
+              display: "flex",
+              alignItems: "center",
+              gap: "0.6rem",
+              marginBottom: "1.5rem",
+            }}
+          >
+            <Clock size={16} style={{ color: taskColor }} />
+            <span style={{ fontWeight: 800, color: taskColor, fontSize: "0.95rem" }}>
+              {totalMinutes > 0 ? (
+                <>
+                  {hours > 0 ? `${hours}h ` : ""}{minutes > 0 ? `${minutes}m` : ""}
+                </>
+              ) : (
+                "0m"
+              )}
+              <span style={{ color: "var(--text-muted)", fontWeight: 600, fontSize: "0.8rem", marginLeft: "0.4rem" }}>
+                {totalMinutes > 0 ? "total logged" : "logged (considered 0 unless changed)"}
               </span>
-            </div>
-          )}
+            </span>
+          </div>
         </div>
 
         {/* Footer Actions */}
@@ -311,17 +318,17 @@ export default function TimeLogSidebar({
           {/* Log Time + Complete */}
           <button
             onClick={handleLogTime}
-            disabled={saving || totalMinutes === 0}
+            disabled={saving}
             style={{
               width: "100%",
               padding: "0.8rem",
               borderRadius: "10px",
-              backgroundColor: totalMinutes > 0 ? taskColor : "var(--bg-card-high)",
-              color: totalMinutes > 0 ? "#000" : "var(--text-muted)",
+              backgroundColor: taskColor,
+              color: "#000",
               fontWeight: 800,
               fontSize: "0.92rem",
               border: "none",
-              cursor: totalMinutes > 0 ? "pointer" : "not-allowed",
+              cursor: "pointer",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
@@ -331,7 +338,7 @@ export default function TimeLogSidebar({
             }}
           >
             <CheckCircle2 size={16} />
-            {saving ? "Saving..." : "Log Time & Mark Done"}
+            {saving ? "Saving..." : totalMinutes > 0 ? "Log Time & Mark Done" : "Save 0 min & Mark Done"}
           </button>
 
           {/* Skip — just mark complete, no time */}

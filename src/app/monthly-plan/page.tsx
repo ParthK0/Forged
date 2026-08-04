@@ -173,25 +173,6 @@ export default function MonthlyPlanPage() {
       return;
     }
 
-    const existing = completionMap[taskId] || [];
-    const isCompleted = existing.includes(dateStr);
-
-    if (isCompleted) {
-      // Untick — remove completion directly, no sidebar
-      soundManager.playClick();
-      setCompletionMap((prev) => ({
-        ...prev,
-        [taskId]: (prev[taskId] || []).filter((d) => d !== dateStr),
-      }));
-      fetch("/api/tasks/monthly-grid/complete", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ taskId, date: dateStr, completed: false }),
-      }).catch(console.error);
-      return;
-    }
-
-    // Tick ON → open sidebar for time logging
     soundManager.playClick();
     const task = monthlyTasks.find((t) => t.id === taskId);
     if (task) setSidebarTask({ task, dateStr });
@@ -792,6 +773,10 @@ export default function MonthlyPlanPage() {
                         const isFuture = dayStr > todayStr;
                         const isBeforeCreation = dayNum < startDay;
 
+                        const loggedMins = timeLogMap[task.id]?.[dayStr];
+                        const isPast = dayStr < todayStr;
+                        const isAutoZero = isPast && !isBeforeCreation && (loggedMins === undefined || loggedMins === 0);
+
                         return (
                           <td
                             key={dayNum}
@@ -810,7 +795,11 @@ export default function MonthlyPlanPage() {
                                   ? `Habit created on day ${startDay} (Inactive prior to start date)`
                                   : isFuture
                                   ? "Locked (Future Date)"
-                                  : undefined
+                                  : isCompleted
+                                  ? `Day ${dayNum}: Completed (${loggedMins !== undefined ? `${loggedMins}m logged` : "0m logged"}) — Click to edit time log`
+                                  : isPast
+                                  ? `Day ${dayNum}: Unlogged past day (Considered 0m) — Click to log time`
+                                  : `Day ${dayNum}: Click to log time`
                               }
                               style={{
                                 width: "24px",
@@ -822,6 +811,8 @@ export default function MonthlyPlanPage() {
                                   ? "1px dashed var(--border-subtle)"
                                   : isFuture
                                   ? "1px solid var(--border-subtle)"
+                                  : isAutoZero
+                                  ? `1px dashed ${taskColor}70`
                                   : `2px solid ${taskColor}50`,
                                 backgroundColor: isCompleted
                                   ? taskColor
@@ -845,6 +836,8 @@ export default function MonthlyPlanPage() {
                                 <span style={{ fontSize: "0.7rem", color: "var(--text-muted)", fontWeight: 700 }}>—</span>
                               ) : isFuture ? (
                                 <Lock size={10} style={{ color: "var(--text-muted)", opacity: 0.5 }} />
+                              ) : isAutoZero ? (
+                                <span style={{ fontSize: "0.55rem", color: "var(--text-muted)", fontWeight: 800 }}>0m</span>
                               ) : null}
                             </button>
                           </td>
@@ -896,6 +889,7 @@ export default function MonthlyPlanPage() {
           lifeArea={sidebarTask.task.lifeArea}
           dateStr={sidebarTask.dateStr}
           estimatedMinutes={sidebarTask.task.estimatedDuration ?? undefined}
+          existingMinutes={timeLogMap[sidebarTask.task.id]?.[sidebarTask.dateStr]}
           onLogTime={handleLogTime}
           onSkip={handleSkipLog}
           onClose={() => setSidebarTask(null)}
