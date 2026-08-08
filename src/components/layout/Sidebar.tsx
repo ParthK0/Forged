@@ -19,13 +19,12 @@ import { useState } from "react";
 import { soundManager } from "@/lib/sounds";
 
 const navItems = [
-  { name: "Today Focus", path: "/", icon: CheckSquare },
+  { name: "Dashboard", path: "/", icon: LayoutDashboard },
   { name: "Calendar", path: "/calendar", icon: Calendar },
   { name: "Monthly Habits", path: "/monthly-plan", icon: CalendarDays },
   { name: "Yearly Goals", path: "/yearly", icon: Milestone },
   { name: "Analytics", path: "/analytics", icon: BarChart3 },
   { name: "Visual Canvas", path: "/boards", icon: Target },
-  { name: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
 ];
 
 export default function Sidebar() {
