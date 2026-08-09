@@ -37,6 +37,8 @@ export default function TaskFormModal({
     defaultMonthScope || new Date().toISOString().substring(0, 7)
   );
   const [dueDate, setDueDate] = useState(new Date().toISOString().split("T")[0]);
+  const [scheduledTime, setScheduledTime] = useState("");
+  const [estimatedDuration, setEstimatedDuration] = useState<number | "">(30);
   const [selectedParentId, setSelectedParentId] = useState<string | null>(parentTaskId);
   const [submitting, setSubmitting] = useState(false);
 
@@ -50,11 +52,15 @@ export default function TaskFormModal({
       setDeadlineType(editingTask.deadlineType || "by");
       setMonthScope(editingTask.monthScope || new Date().toISOString().substring(0, 7));
       setDueDate(editingTask.dueDate || new Date().toISOString().split("T")[0]);
+      setScheduledTime(editingTask.scheduledTime || "");
+      setEstimatedDuration(editingTask.estimatedDuration ?? 30);
       setSelectedParentId(editingTask.parentTaskId || null);
     } else {
       setTitle("");
       setSelectedParentId(parentTaskId);
       setTaskScope(defaultScope);
+      setScheduledTime("");
+      setEstimatedDuration(30);
     }
   }, [editingTask, parentTaskId, defaultScope, isOpen]);
 
@@ -88,6 +94,8 @@ export default function TaskFormModal({
       } else {
         body.dueDate = dueDate;
         body.deadlineType = deadlineType;
+        body.scheduledTime = scheduledTime.trim() ? scheduledTime.trim() : null;
+        body.estimatedDuration = estimatedDuration !== "" ? Number(estimatedDuration) : null;
       }
 
       const url = editingTask ? `/api/tasks/${editingTask.id}` : "/api/tasks";
@@ -299,65 +307,109 @@ export default function TaskFormModal({
           )}
 
           {taskScope === "daily" && (
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
-              <div>
-                <label style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: "0.4rem", display: "block" }}>
-                  DUE DATE
-                </label>
-                <input
-                  type="date"
-                  value={dueDate}
-                  onChange={(e) => setDueDate(e.target.value)}
-                  style={{
-                    width: "100%",
-                    padding: "0.65rem 0.85rem",
-                    borderRadius: "8px",
-                    border: "1px solid var(--border-color)",
-                    backgroundColor: "var(--bg-primary)",
-                    color: "var(--text-primary)",
-                  }}
-                />
-              </div>
-              <div>
-                <label style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: "0.4rem", display: "block" }}>
-                  DEADLINE TYPE
-                </label>
-                <div style={{ display: "flex", gap: "0.5rem" }}>
-                  <button
-                    type="button"
-                    onClick={() => setDeadlineType("by")}
+            <>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
+                <div>
+                  <label style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: "0.4rem", display: "block" }}>
+                    DUE DATE
+                  </label>
+                  <input
+                    type="date"
+                    value={dueDate}
+                    onChange={(e) => setDueDate(e.target.value)}
                     style={{
-                      flex: 1,
-                      padding: "0.55rem",
+                      width: "100%",
+                      padding: "0.65rem 0.85rem",
                       borderRadius: "8px",
-                      fontSize: "0.78rem",
-                      fontWeight: 700,
-                      backgroundColor: deadlineType === "by" ? "var(--accent-blue)" : "var(--bg-card)",
-                      color: deadlineType === "by" ? "#00285d" : "var(--text-secondary)",
-                      border: deadlineType === "by" ? "none" : "1px solid var(--border-color)",
+                      border: "1px solid var(--border-color)",
+                      backgroundColor: "var(--bg-primary)",
+                      color: "var(--text-primary)",
                     }}
-                  >
-                    BY Date
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDeadlineType("on")}
-                    style={{
-                      flex: 1,
-                      padding: "0.55rem",
-                      borderRadius: "8px",
-                      fontSize: "0.78rem",
-                      fontWeight: 700,
-                      backgroundColor: deadlineType === "on" ? "var(--accent-blue)" : "var(--bg-card)",
-                      color: deadlineType === "on" ? "#00285d" : "var(--text-secondary)",
-                      border: deadlineType === "on" ? "none" : "1px solid var(--border-color)",
-                    }}
-                  >
-                    ON Date
-                  </button>
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: "0.4rem", display: "block" }}>
+                    DEADLINE TYPE
+                  </label>
+                  <div style={{ display: "flex", gap: "0.5rem" }}>
+                    <button
+                      type="button"
+                      onClick={() => setDeadlineType("by")}
+                      style={{
+                        flex: 1,
+                        padding: "0.55rem",
+                        borderRadius: "8px",
+                        fontSize: "0.78rem",
+                        fontWeight: 700,
+                        backgroundColor: deadlineType === "by" ? "var(--accent-blue)" : "var(--bg-card)",
+                        color: deadlineType === "by" ? "#00285d" : "var(--text-secondary)",
+                        border: deadlineType === "by" ? "none" : "1px solid var(--border-color)",
+                      }}
+                    >
+                      BY Date
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeadlineType("on")}
+                      style={{
+                        flex: 1,
+                        padding: "0.55rem",
+                        borderRadius: "8px",
+                        fontSize: "0.78rem",
+                        fontWeight: 700,
+                        backgroundColor: deadlineType === "on" ? "var(--accent-blue)" : "var(--bg-card)",
+                        color: deadlineType === "on" ? "#00285d" : "var(--text-secondary)",
+                        border: deadlineType === "on" ? "none" : "1px solid var(--border-color)",
+                      }}
+                    >
+                      ON Date
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
+                <div>
+                  <label style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: "0.4rem", display: "block" }}>
+                    TIMELINE TIME (OPTIONAL)
+                  </label>
+                  <input
+                    type="time"
+                    value={scheduledTime}
+                    onChange={(e) => setScheduledTime(e.target.value)}
+                    style={{
+                      width: "100%",
+                      padding: "0.65rem 0.85rem",
+                      borderRadius: "8px",
+                      border: "1px solid var(--border-color)",
+                      backgroundColor: "var(--bg-primary)",
+                      color: "var(--text-primary)",
+                    }}
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: "0.4rem", display: "block" }}>
+                    DURATION (MINUTES)
+                  </label>
+                  <input
+                    type="number"
+                    min="5"
+                    step="5"
+                    placeholder="30"
+                    value={estimatedDuration}
+                    onChange={(e) => setEstimatedDuration(e.target.value ? Number(e.target.value) : "")}
+                    style={{
+                      width: "100%",
+                      padding: "0.65rem 0.85rem",
+                      borderRadius: "8px",
+                      border: "1px solid var(--border-color)",
+                      backgroundColor: "var(--bg-primary)",
+                      color: "var(--text-primary)",
+                    }}
+                  />
+                </div>
+              </div>
+            </>
           )}
 
           <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.75rem", marginTop: "0.5rem" }}>
