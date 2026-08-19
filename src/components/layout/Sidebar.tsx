@@ -14,12 +14,14 @@ import {
   VolumeX,
   Plus,
   Milestone,
+  FolderKanban,
 } from "lucide-react";
 import { useState } from "react";
 import { soundManager } from "@/lib/sounds";
 
 const navItems = [
   { name: "Dashboard", path: "/", icon: LayoutDashboard },
+  { name: "Projects", path: "/projects", icon: FolderKanban },
   { name: "Calendar", path: "/calendar", icon: Calendar },
   { name: "Monthly Habits", path: "/monthly-plan", icon: CalendarDays },
   { name: "Yearly Goals", path: "/yearly", icon: Milestone },
