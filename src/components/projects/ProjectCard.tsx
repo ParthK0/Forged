@@ -333,7 +333,7 @@ export default function ProjectCard({ project, onEdit, onDelete }: ProjectCardPr
         isOpen={showConfirmDelete}
         title="Delete Project"
         message={`Are you sure you want to delete "${project.title}"? This action cannot be undone.`}
-        confirmText="Delete Project"
+        confirmLabel="Delete Project"
         onConfirm={handleConfirmDelete}
         onCancel={() => setShowConfirmDelete(false)}
       />
