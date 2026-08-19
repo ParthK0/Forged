@@ -152,6 +152,21 @@ export const periodNotes = pgTable("period_notes", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
+// Projects Table
+export const projects = pgTable("projects", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  title: text("title").notNull(),
+  description: text("description").notNull().default(""),
+  skillCategory: text("skill_category").notNull().default("frontend"), // frontend | backend | fullstack | ai_fullstack | ai
+  techStack: jsonb("tech_stack").$type<string[]>().default([]),
+  status: text("status").notNull().default("in_progress"), // planning | in_progress | completed | on_hold
+  repoUrl: text("repo_url"),
+  liveUrl: text("live_url"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+
 // Relations
 export const tasksRelations = relations(tasks, ({ one, many }) => ({
   parent: one(tasks, {

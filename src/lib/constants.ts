@@ -8,6 +8,11 @@ import {
   Briefcase,
   Sparkles,
   LucideIcon,
+  Layout,
+  Server,
+  Layers,
+  Cpu,
+  Bot,
 } from "lucide-react";
 
 export interface LifeAreaConfig {
@@ -100,3 +105,54 @@ export const AREA_COLOR_MAP: Record<string, string> = {
   health: "#14b8a6",
   creative: "#f59e0b",
 };
+
+export interface SkillCategoryConfig {
+  id: string;
+  name: string;
+  color: string;
+  bgColor: string;
+  icon: LucideIcon;
+}
+
+export const SKILL_CATEGORIES: SkillCategoryConfig[] = [
+  {
+    id: "frontend",
+    name: "Frontend",
+    color: "#4d8eff",
+    bgColor: "rgba(77, 142, 255, 0.15)",
+    icon: Layout,
+  },
+  {
+    id: "backend",
+    name: "Backend",
+    color: "#4ae176",
+    bgColor: "rgba(74, 225, 118, 0.15)",
+    icon: Server,
+  },
+  {
+    id: "fullstack",
+    name: "Full Stack",
+    color: "#8b5cf6",
+    bgColor: "rgba(139, 92, 246, 0.15)",
+    icon: Layers,
+  },
+  {
+    id: "ai_fullstack",
+    name: "AI Fullstack",
+    color: "#ec4899",
+    bgColor: "rgba(236, 72, 153, 0.15)",
+    icon: Cpu,
+  },
+  {
+    id: "ai",
+    name: "AI & ML",
+    color: "#f59e0b",
+    bgColor: "rgba(245, 158, 11, 0.15)",
+    icon: Bot,
+  },
+];
+
+export const SKILL_CATEGORY_MAP = new Map<string, SkillCategoryConfig>(
+  SKILL_CATEGORIES.map((s) => [s.id, s])
+);
+

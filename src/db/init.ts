@@ -106,6 +106,19 @@ async function runInitDb() {
       content TEXT NOT NULL DEFAULT '',
       updated_at TIMESTAMP NOT NULL DEFAULT NOW()
     );`,
+
+    `CREATE TABLE IF NOT EXISTS projects (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      skill_category TEXT NOT NULL DEFAULT 'frontend',
+      tech_stack JSONB DEFAULT '[]'::jsonb,
+      status TEXT NOT NULL DEFAULT 'in_progress',
+      repo_url TEXT,
+      live_url TEXT,
+      created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+    );`,
   ];
 
   for (const statement of createTablesStatements) {
@@ -130,6 +143,7 @@ async function runInitDb() {
     `CREATE INDEX IF NOT EXISTS idx_habit_time_logs_date ON habit_time_logs(log_date);`,
     `CREATE UNIQUE INDEX IF NOT EXISTS idx_habit_time_logs_task_date ON habit_time_logs(task_id, log_date);`,
     `CREATE UNIQUE INDEX IF NOT EXISTS idx_period_notes_scope ON period_notes (scope_type, scope_key);`,
+    `CREATE INDEX IF NOT EXISTS idx_projects_skill ON projects(skill_category);`,
   ];
 
   for (const migration of migrations) {
