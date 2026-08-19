@@ -206,88 +206,127 @@ export default function ProjectsPage() {
           <button onClick={handleCreateNew} style={{ backgroundColor: "var(--accent-blue)", color: "#00285d", padding: "0.65rem 1.4rem", borderRadius: "10px", fontWeight: 800, fontSize: "0.88rem" }}>+ Forge First Project</button>
         </div>
       ) : (
-        <div style={{ display: "flex", gap: "0", overflow: "hidden", borderRadius: "16px", border: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card)", minHeight: "420px" }}>
+        <div style={{ display: "flex", gap: "0", overflow: "hidden", borderRadius: "16px", border: isDetailOpen ? "1px solid var(--border-subtle)" : "none", backgroundColor: isDetailOpen ? "var(--bg-card)" : "transparent", minHeight: "420px" }}>
 
-          {/* Left: Project Name List */}
+          {/* Left: Project Tile Bars / Collapsed Sidebar */}
           <div style={{
-            width: isDetailOpen ? "280px" : "100%",
-            minWidth: isDetailOpen ? "280px" : "unset",
-            transition: "width 0.35s cubic-bezier(0.4, 0, 0.2, 1), min-width 0.35s cubic-bezier(0.4, 0, 0.2, 1)",
+            width: isDetailOpen ? "320px" : "100%",
+            minWidth: isDetailOpen ? "320px" : "unset",
+            transition: "width 0.38s cubic-bezier(0.4, 0, 0.2, 1), min-width 0.38s cubic-bezier(0.4, 0, 0.2, 1)",
             borderRight: isDetailOpen ? "1px solid var(--border-subtle)" : "none",
             display: "flex",
             flexDirection: "column",
             overflow: "hidden",
+            backgroundColor: isDetailOpen ? "var(--bg-card)" : "transparent",
           }}>
-            {/* List Header */}
-            <div style={{ padding: "1rem 1.25rem", borderBottom: "1px solid var(--border-subtle)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ fontSize: "0.72rem", fontWeight: 800, color: "var(--text-muted)", letterSpacing: "0.1em", textTransform: "uppercase" }}>
-                {isDetailOpen ? "PROJECTS" : `ALL PROJECTS (${filteredProjects.length})`}
-              </span>
-            </div>
+            {/* List Header (only shown in sidebar mode) */}
+            {isDetailOpen && (
+              <div style={{ padding: "1rem 1.25rem", borderBottom: "1px solid var(--border-subtle)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span style={{ fontSize: "0.7rem", fontWeight: 800, color: "var(--text-muted)", letterSpacing: "0.1em", textTransform: "uppercase" }}>PROJECTS</span>
+                <span style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", backgroundColor: "var(--bg-card-high)", padding: "0.15rem 0.5rem", borderRadius: "6px" }}>{filteredProjects.length}</span>
+              </div>
+            )}
 
-            {/* Scrollable List */}
-            <div style={{ flex: 1, overflowY: "auto", overflowX: "hidden" }}>
+            {/* Project Items */}
+            <div style={{
+              flex: 1,
+              overflowY: "auto",
+              overflowX: "hidden",
+              padding: isDetailOpen ? "0" : "0.25rem 0",
+              display: isDetailOpen ? "block" : "grid",
+              gridTemplateColumns: isDetailOpen ? "unset" : "repeat(auto-fill, minmax(340px, 1fr))",
+              gap: isDetailOpen ? "0" : "0.85rem",
+            }}>
               {filteredProjects.map((proj) => {
                 const catConfig = SKILL_CATEGORY_MAP.get(proj.skillCategory);
+                const CatIcon = catConfig?.icon || Code2;
                 const catColor = catConfig?.color || "#4ae176";
                 const statusInfo = STATUS_CONFIG[proj.status] || STATUS_CONFIG["in_progress"];
                 const isActive = selectedProject?.id === proj.id;
 
+                /* ── SIDEBAR ROW (when detail panel is open) ── */
+                if (isDetailOpen) {
+                  return (
+                    <div
+                      key={proj.id}
+                      onClick={() => handleSelectProject(proj)}
+                      style={{
+                        padding: "0.85rem 1rem 0.85rem 0",
+                        cursor: "pointer",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "0.7rem",
+                        borderBottom: "1px solid var(--border-subtle)",
+                        backgroundColor: isActive ? "rgba(99, 102, 241, 0.08)" : "transparent",
+                        borderLeft: isActive ? `3px solid var(--accent-primary)` : `3px solid transparent`,
+                        paddingLeft: isActive ? "0.85rem" : "1.1rem",
+                        transition: "all 0.2s ease",
+                      }}
+                    >
+                      <div style={{ width: "7px", height: "7px", borderRadius: "50%", backgroundColor: catColor, flexShrink: 0 }} />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: "0.86rem", fontWeight: isActive ? 800 : 600, color: isActive ? "var(--text-primary)" : "var(--text-secondary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                          {proj.title}
+                        </div>
+                        <div style={{ fontSize: "0.67rem", color: "var(--text-muted)", marginTop: "0.15rem" }}>{catConfig?.name}</div>
+                      </div>
+                      <ChevronRight size={14} style={{ color: isActive ? "var(--accent-primary)" : "var(--text-muted)", opacity: isActive ? 1 : 0.4, flexShrink: 0, transform: isActive ? "translateX(1px)" : "none", transition: "all 0.2s ease" }} />
+                    </div>
+                  );
+                }
+
+                /* ── FULL TILE BAR (when no detail is open) ── */
                 return (
                   <div
                     key={proj.id}
                     onClick={() => handleSelectProject(proj)}
                     style={{
-                      padding: isDetailOpen ? "0.85rem 1rem 0.85rem 1.25rem" : "1rem 1.5rem",
-                      cursor: "pointer",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "0.75rem",
-                      borderBottom: "1px solid var(--border-subtle)",
-                      backgroundColor: isActive ? "rgba(99, 102, 241, 0.08)" : "transparent",
-                      borderLeft: isActive ? `3px solid var(--accent-primary)` : `3px solid transparent`,
-                      transition: "all 0.2s ease",
                       position: "relative",
+                      backgroundColor: "var(--bg-card)",
+                      borderRadius: "14px",
+                      border: `1px solid var(--border-subtle)`,
+                      cursor: "pointer",
+                      overflow: "hidden",
+                      transition: "all 0.22s ease",
+                      boxShadow: "0 2px 10px -4px rgba(0,0,0,0.3)",
                     }}
+                    onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.transform = "translateY(-2px)"; (e.currentTarget as HTMLElement).style.boxShadow = `0 8px 24px -8px ${catColor}40`; (e.currentTarget as HTMLElement).style.borderColor = catColor + "50"; }}
+                    onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.transform = ""; (e.currentTarget as HTMLElement).style.boxShadow = "0 2px 10px -4px rgba(0,0,0,0.3)"; (e.currentTarget as HTMLElement).style.borderColor = ""; }}
                   >
-                    {/* Color Dot */}
-                    <div style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: catColor, flexShrink: 0 }} />
+                    {/* Left accent bar */}
+                    <div style={{ position: "absolute", top: 0, left: 0, width: "4px", height: "100%", backgroundColor: catColor, borderRadius: "14px 0 0 14px" }} />
 
-                    {/* Title */}
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{
-                        fontSize: isDetailOpen ? "0.88rem" : "0.95rem",
-                        fontWeight: isActive ? 800 : 600,
-                        color: isActive ? "var(--text-primary)" : "var(--text-secondary)",
-                        whiteSpace: "nowrap",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        transition: "all 0.2s ease",
-                      }}>
-                        {proj.title}
-                      </div>
-
-                      {/* Show status badge only in expanded (no detail) mode */}
-                      {!isDetailOpen && (
-                        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginTop: "0.3rem" }}>
-                          <span style={{ fontSize: "0.68rem", fontWeight: 700, color: statusInfo.color, backgroundColor: statusInfo.bg, padding: "0.15rem 0.45rem", borderRadius: "5px" }}>
+                    <div style={{ padding: "1.15rem 1.25rem 1.15rem 1.5rem" }}>
+                      {/* Top row: category + status */}
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.65rem" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.72rem", fontWeight: 700, color: catColor, backgroundColor: catConfig?.bgColor, padding: "0.25rem 0.6rem", borderRadius: "7px", border: `1px solid ${catColor}25` }}>
+                          <CatIcon size={13} /><span>{catConfig?.name || proj.skillCategory}</span>
+                        </div>
+                        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                          <span style={{ fontSize: "0.7rem", fontWeight: 700, color: statusInfo.color, backgroundColor: statusInfo.bg, padding: "0.2rem 0.55rem", borderRadius: "6px", border: `1px solid ${statusInfo.color}25` }}>
                             {statusInfo.label}
                           </span>
-                          <span style={{ fontSize: "0.68rem", color: "var(--text-muted)" }}>
-                            {catConfig?.name}
-                          </span>
+                          <ChevronRight size={15} style={{ color: "var(--text-muted)", opacity: 0.5 }} />
+                        </div>
+                      </div>
+
+                      {/* Title */}
+                      <h4 style={{ fontSize: "1.05rem", fontWeight: 800, letterSpacing: "-0.01em", color: "var(--text-primary)", marginBottom: "0.45rem", lineHeight: 1.3 }}>
+                        {proj.title}
+                      </h4>
+
+                      {/* Tech stack chips (first 4 only) */}
+                      {proj.techStack && proj.techStack.length > 0 && (
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem" }}>
+                          {proj.techStack.slice(0, 4).map((tech) => (
+                            <span key={tech} style={{ fontSize: "0.7rem", fontWeight: 600, backgroundColor: "var(--bg-card-high)", color: "var(--text-muted)", padding: "0.18rem 0.5rem", borderRadius: "5px", border: "1px solid var(--border-subtle)" }}>{tech}</span>
+                          ))}
+                          {proj.techStack.length > 4 && (
+                            <span style={{ fontSize: "0.7rem", fontWeight: 600, color: "var(--text-muted)" }}>+{proj.techStack.length - 4} more</span>
+                          )}
                         </div>
                       )}
                     </div>
-
-                    {/* Chevron */}
-                    <ChevronRight size={16} style={{
-                      color: isActive ? "var(--accent-primary)" : "var(--text-muted)",
-                      transition: "transform 0.2s ease, color 0.2s ease",
-                      transform: isActive ? "translateX(2px)" : "none",
-                      opacity: isActive ? 1 : 0.5,
-                      flexShrink: 0,
-                    }} />
                   </div>
                 );
               })}
