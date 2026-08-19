@@ -11,24 +11,25 @@ import {
   Clock,
   Sparkles,
   Code2,
-  X,
   ExternalLink,
   GitBranch,
   Edit2,
   Trash2,
   Calendar,
-  ChevronRight,
+  ChevronDown,
+  Activity,
+  Cpu,
 } from "lucide-react";
 import { soundManager } from "@/lib/sounds";
 import { SKILL_CATEGORIES, SKILL_CATEGORY_MAP } from "@/lib/constants";
 import ProjectFormModal, { ProjectRecord } from "@/components/projects/ProjectFormModal";
 import ConfirmDialog from "@/components/ConfirmDialog";
 
-const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string }> = {
-  in_progress: { label: "In Progress", color: "#4d8eff", bg: "rgba(77, 142, 255, 0.15)" },
-  completed: { label: "Completed", color: "#4ae176", bg: "rgba(74, 225, 118, 0.15)" },
-  planning: { label: "Planning", color: "#f59e0b", bg: "rgba(245, 158, 11, 0.15)" },
-  on_hold: { label: "On Hold", color: "#9ca3af", bg: "rgba(156, 163, 175, 0.15)" },
+const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; progress: number }> = {
+  in_progress: { label: "In Progress", color: "#4d8eff", bg: "rgba(77, 142, 255, 0.12)", progress: 65 },
+  completed: { label: "Completed", color: "#4ae176", bg: "rgba(74, 225, 118, 0.12)", progress: 100 },
+  planning: { label: "Planning", color: "#f59e0b", bg: "rgba(245, 158, 11, 0.12)", progress: 30 },
+  on_hold: { label: "On Hold", color: "#9ca3af", bg: "rgba(156, 163, 175, 0.12)", progress: 15 },
 };
 
 export default function ProjectsPage() {
@@ -37,8 +38,8 @@ export default function ProjectsPage() {
   const [activeCategory, setActiveCategory] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
-  const [selectedProject, setSelectedProject] = useState<ProjectRecord | null>(null);
-  const [showConfirmDelete, setShowConfirmDelete] = useState(false);
+  const [expandedProjectIds, setExpandedProjectIds] = useState<Set<string>>(new Set());
+  const [deletingProjectId, setDeletingProjectId] = useState<string | null>(null);
 
   // Modals
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -59,16 +60,9 @@ export default function ProjectsPage() {
     }
   };
 
-  useEffect(() => { fetchProjects(); }, []);
-
-  // After fetch/delete, re-sync selectedProject
   useEffect(() => {
-    if (selectedProject) {
-      const updated = projects.find((p) => p.id === selectedProject.id);
-      if (updated) setSelectedProject(updated);
-      else setSelectedProject(null);
-    }
-  }, [projects]);
+    fetchProjects();
+  }, []);
 
   const handleCreateNew = () => {
     soundManager.playWhoosh();
@@ -76,7 +70,8 @@ export default function ProjectsPage() {
     setIsModalOpen(true);
   };
 
-  const handleEditProject = (project: ProjectRecord) => {
+  const handleEditProject = (e: React.MouseEvent, project: ProjectRecord) => {
+    e.stopPropagation();
     soundManager.playWhoosh();
     setEditingProject(project);
     setIsModalOpen(true);
@@ -87,22 +82,27 @@ export default function ProjectsPage() {
       const res = await fetch(`/api/projects/${id}`, { method: "DELETE" });
       if (res.ok) {
         soundManager.playCompletion();
-        setSelectedProject(null);
-        setShowConfirmDelete(false);
+        setDeletingProjectId(null);
         fetchProjects();
       } else {
         soundManager.playError();
       }
-    } catch { soundManager.playError(); }
+    } catch {
+      soundManager.playError();
+    }
   };
 
-  const handleSelectProject = (project: ProjectRecord) => {
+  const toggleExpand = (id: string) => {
     soundManager.playClick();
-    if (selectedProject?.id === project.id) {
-      setSelectedProject(null);
-    } else {
-      setSelectedProject(project);
-    }
+    setExpandedProjectIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
   };
 
   const filteredProjects = useMemo(() => {
@@ -111,7 +111,11 @@ export default function ProjectsPage() {
       if (statusFilter !== "all" && proj.status !== statusFilter) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
-        return proj.title.toLowerCase().includes(q) || proj.description?.toLowerCase().includes(q) || proj.techStack?.some((t) => t.toLowerCase().includes(q));
+        return (
+          proj.title.toLowerCase().includes(q) ||
+          proj.description?.toLowerCase().includes(q) ||
+          proj.techStack?.some((t) => t.toLowerCase().includes(q))
+        );
       }
       return true;
     });
@@ -122,68 +126,185 @@ export default function ProjectsPage() {
   const completedCount = projects.filter((p) => p.status === "completed").length;
   const categoriesCount = new Set(projects.map((p) => p.skillCategory)).size;
 
-  const isDetailOpen = !!selectedProject;
+  const projectToDelete = useMemo(() => {
+    return projects.find((p) => p.id === deletingProjectId) || null;
+  }, [projects, deletingProjectId]);
 
   return (
-    <div style={{ paddingBottom: "3rem" }}>
+    <div style={{ maxWidth: "1120px", margin: "0 auto", paddingBottom: "4rem" }}>
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.75rem" }}>
         <div>
-          <h2 style={{ fontSize: "1.75rem", fontWeight: 800, letterSpacing: "-0.03em" }}>Project Matrix & Portfolio</h2>
-          <p style={{ color: "var(--text-secondary)", marginTop: "0.2rem", fontSize: "0.9rem" }}>
-            Organize, update, and showcase your builds across skill domains
+          <h2 style={{ fontSize: "1.65rem", fontWeight: 800, letterSpacing: "-0.03em", color: "var(--text-primary)" }}>
+            Project Portfolio
+          </h2>
+          <p style={{ color: "var(--text-secondary)", marginTop: "0.25rem", fontSize: "0.88rem" }}>
+            Linear-style task tracking and code deliverables across engineering domains
           </p>
         </div>
-        <button onClick={handleCreateNew} style={{ display: "flex", alignItems: "center", gap: "0.5rem", backgroundColor: "var(--accent-blue)", color: "#00285d", padding: "0.65rem 1.25rem", borderRadius: "10px", fontWeight: 800, fontSize: "0.9rem", boxShadow: "0 4px 14px rgba(77, 142, 255, 0.3)" }}>
-          <Plus size={18} /><span>New Project</span>
+        <button
+          onClick={handleCreateNew}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "0.45rem",
+            backgroundColor: "var(--accent-blue)",
+            color: "#00285d",
+            padding: "0.6rem 1.15rem",
+            borderRadius: "10px",
+            fontWeight: 800,
+            fontSize: "0.88rem",
+            border: "none",
+            cursor: "pointer",
+            transition: "all 0.18s ease",
+            boxShadow: "0 2px 10px rgba(77, 142, 255, 0.25)",
+          }}
+        >
+          <Plus size={16} />
+          <span>New Project</span>
         </button>
       </div>
 
-      {/* Metrics */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "1rem", marginBottom: "1.5rem" }}>
+      {/* Top Metrics Cards */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "0.85rem", marginBottom: "1.5rem" }}>
         {[
-          { label: "TOTAL PROJECTS", value: totalCount, icon: <FolderKanban size={20} />, bg: "rgba(99,102,241,0.12)", color: "var(--accent-primary)" },
-          { label: "IN PROGRESS", value: inProgressCount, icon: <Clock size={20} />, bg: "rgba(77,142,255,0.12)", color: "var(--accent-blue)" },
-          { label: "SHIPPED", value: completedCount, icon: <CheckCircle2 size={20} />, bg: "rgba(74,225,118,0.12)", color: "var(--accent-green)" },
-          { label: "SKILL DOMAINS", value: categoriesCount, icon: <Layers size={20} />, bg: "rgba(139,92,246,0.12)", color: "#8b5cf6" },
+          { label: "TOTAL PROJECTS", value: totalCount, icon: <FolderKanban size={18} />, color: "var(--accent-primary)", bg: "rgba(99,102,241,0.1)" },
+          { label: "IN PROGRESS", value: inProgressCount, icon: <Clock size={18} />, color: "var(--accent-blue)", bg: "rgba(77,142,255,0.1)" },
+          { label: "SHIPPED", value: completedCount, icon: <CheckCircle2 size={18} />, color: "var(--accent-green)", bg: "rgba(74,225,118,0.1)" },
+          { label: "DOMAINS", value: categoriesCount, icon: <Layers size={18} />, color: "#8b5cf6", bg: "rgba(139,92,246,0.1)" },
         ].map((m) => (
-          <div key={m.label} style={{ backgroundColor: "var(--bg-card)", borderRadius: "14px", padding: "1rem 1.15rem", border: "1px solid var(--border-subtle)", display: "flex", alignItems: "center", gap: "0.85rem" }}>
-            <div style={{ padding: "0.6rem", backgroundColor: m.bg, borderRadius: "10px", color: m.color }}>{m.icon}</div>
+          <div
+            key={m.label}
+            style={{
+              backgroundColor: "var(--bg-card)",
+              borderRadius: "14px",
+              padding: "0.9rem 1.1rem",
+              border: "1px solid var(--border-subtle)",
+              display: "flex",
+              alignItems: "center",
+              gap: "0.75rem",
+            }}
+          >
+            <div style={{ padding: "0.5rem", backgroundColor: m.bg, borderRadius: "9px", color: m.color, display: "flex" }}>{m.icon}</div>
             <div>
-              <div style={{ fontSize: "0.68rem", color: "var(--text-muted)", fontWeight: 700, letterSpacing: "0.08em" }}>{m.label}</div>
-              <div style={{ fontSize: "1.3rem", fontWeight: 800, marginTop: "0.05rem" }}>{m.value}</div>
+              <div style={{ fontSize: "0.66rem", color: "var(--text-muted)", fontWeight: 700, letterSpacing: "0.07em" }}>{m.label}</div>
+              <div style={{ fontSize: "1.25rem", fontWeight: 800, marginTop: "0.05rem", color: "var(--text-primary)" }}>{m.value}</div>
             </div>
           </div>
         ))}
       </div>
 
       {/* Skill Tabs */}
-      <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "1rem", overflowX: "auto", paddingBottom: "0.2rem" }}>
-        <button onClick={() => { soundManager.playClick(); setActiveCategory("all"); setSelectedProject(null); }} style={{ padding: "0.5rem 0.85rem", borderRadius: "10px", fontSize: "0.82rem", fontWeight: 700, backgroundColor: activeCategory === "all" ? "var(--accent-blue)" : "var(--bg-card)", color: activeCategory === "all" ? "#00285d" : "var(--text-secondary)", border: activeCategory === "all" ? "none" : "1px solid var(--border-subtle)", display: "flex", alignItems: "center", gap: "0.4rem", whiteSpace: "nowrap" }}>
-          <Code2 size={15} /><span>All ({totalCount})</span>
+      <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", marginBottom: "1rem", overflowX: "auto", paddingBottom: "0.2rem" }}>
+        <button
+          onClick={() => {
+            soundManager.playClick();
+            setActiveCategory("all");
+          }}
+          style={{
+            padding: "0.45rem 0.85rem",
+            borderRadius: "9px",
+            fontSize: "0.82rem",
+            fontWeight: 700,
+            backgroundColor: activeCategory === "all" ? "var(--accent-blue)" : "var(--bg-card)",
+            color: activeCategory === "all" ? "#00285d" : "var(--text-secondary)",
+            border: activeCategory === "all" ? "none" : "1px solid var(--border-subtle)",
+            display: "flex",
+            alignItems: "center",
+            gap: "0.4rem",
+            whiteSpace: "nowrap",
+            cursor: "pointer",
+          }}
+        >
+          <Code2 size={14} />
+          <span>All ({totalCount})</span>
         </button>
         {SKILL_CATEGORIES.map((cat) => {
           const Icon = cat.icon;
           const count = projects.filter((p) => p.skillCategory === cat.id).length;
           const sel = activeCategory === cat.id;
           return (
-            <button key={cat.id} onClick={() => { soundManager.playClick(); setActiveCategory(cat.id); setSelectedProject(null); }} style={{ padding: "0.5rem 0.85rem", borderRadius: "10px", fontSize: "0.82rem", fontWeight: 700, backgroundColor: sel ? cat.bgColor : "var(--bg-card)", color: sel ? cat.color : "var(--text-secondary)", border: sel ? `2px solid ${cat.color}` : "1px solid var(--border-subtle)", display: "flex", alignItems: "center", gap: "0.4rem", whiteSpace: "nowrap", transition: "all 0.15s ease" }}>
-              <Icon size={15} /><span>{cat.name}</span>
-              <span style={{ fontSize: "0.7rem", padding: "0.1rem 0.4rem", borderRadius: "6px", backgroundColor: sel ? cat.color + "30" : "var(--bg-card-high)", color: sel ? cat.color : "var(--text-muted)", fontWeight: 800 }}>{count}</span>
+            <button
+              key={cat.id}
+              onClick={() => {
+                soundManager.playClick();
+                setActiveCategory(cat.id);
+              }}
+              style={{
+                padding: "0.45rem 0.85rem",
+                borderRadius: "9px",
+                fontSize: "0.82rem",
+                fontWeight: 700,
+                backgroundColor: sel ? cat.bgColor : "var(--bg-card)",
+                color: sel ? cat.color : "var(--text-secondary)",
+                border: sel ? `1.5px solid ${cat.color}` : "1px solid var(--border-subtle)",
+                display: "flex",
+                alignItems: "center",
+                gap: "0.4rem",
+                whiteSpace: "nowrap",
+                cursor: "pointer",
+                transition: "all 0.15s ease",
+              }}
+            >
+              <Icon size={14} />
+              <span>{cat.name}</span>
+              <span
+                style={{
+                  fontSize: "0.68rem",
+                  padding: "0.08rem 0.4rem",
+                  borderRadius: "5px",
+                  backgroundColor: sel ? cat.color + "25" : "var(--bg-card-high)",
+                  color: sel ? cat.color : "var(--text-muted)",
+                  fontWeight: 800,
+                }}
+              >
+                {count}
+              </span>
             </button>
           );
         })}
       </div>
 
-      {/* Search & Filter */}
+      {/* Search & Status Filter */}
       <div style={{ display: "flex", gap: "0.75rem", marginBottom: "1.25rem", alignItems: "center" }}>
         <div style={{ flex: 1, position: "relative" }}>
           <Search size={15} style={{ position: "absolute", left: "0.8rem", top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
-          <input type="text" placeholder="Search projects..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} style={{ width: "100%", padding: "0.6rem 0.8rem 0.6rem 2.3rem", borderRadius: "10px", border: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card)", color: "var(--text-primary)", fontSize: "0.85rem" }} />
+          <input
+            type="text"
+            placeholder="Filter projects by title, technology, domain..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            style={{
+              width: "100%",
+              padding: "0.55rem 0.8rem 0.55rem 2.3rem",
+              borderRadius: "10px",
+              border: "1px solid var(--border-subtle)",
+              backgroundColor: "var(--bg-card)",
+              color: "var(--text-primary)",
+              fontSize: "0.85rem",
+              outline: "none",
+            }}
+          />
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
           <Filter size={14} style={{ color: "var(--text-muted)" }} />
-          <select value={statusFilter} onChange={(e) => { soundManager.playClick(); setStatusFilter(e.target.value); }} style={{ padding: "0.6rem 0.85rem", borderRadius: "10px", border: "1px solid var(--border-subtle)", backgroundColor: "var(--bg-card)", color: "var(--text-primary)", fontSize: "0.82rem", fontWeight: 600, cursor: "pointer" }}>
+          <select
+            value={statusFilter}
+            onChange={(e) => {
+              soundManager.playClick();
+              setStatusFilter(e.target.value);
+            }}
+            style={{
+              padding: "0.55rem 0.85rem",
+              borderRadius: "10px",
+              border: "1px solid var(--border-subtle)",
+              backgroundColor: "var(--bg-card)",
+              color: "var(--text-primary)",
+              fontSize: "0.82rem",
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
+          >
             <option value="all">All Statuses</option>
             <option value="in_progress">In Progress</option>
             <option value="completed">Completed</option>
@@ -193,232 +314,393 @@ export default function ProjectsPage() {
         </div>
       </div>
 
-      {/* Master-Detail Layout */}
+      {/* Collapsible Projects List */}
       {loading ? (
-        <div style={{ color: "var(--text-muted)", padding: "3rem 0", textAlign: "center" }}>Loading project portfolio...</div>
+        <div style={{ color: "var(--text-muted)", padding: "3rem 0", textAlign: "center", fontSize: "0.9rem" }}>
+          Loading projects...
+        </div>
       ) : filteredProjects.length === 0 ? (
-        <div style={{ backgroundColor: "var(--bg-card)", borderRadius: "16px", padding: "3.5rem 2rem", textAlign: "center", border: "1px dashed var(--border-subtle)" }}>
-          <Sparkles size={40} style={{ color: "var(--text-muted)", marginBottom: "1rem" }} />
-          <h3 style={{ fontSize: "1.2rem", fontWeight: 800, marginBottom: "0.35rem" }}>No projects found</h3>
-          <p style={{ color: "var(--text-secondary)", fontSize: "0.88rem", maxWidth: "420px", margin: "0 auto 1.5rem auto" }}>
-            {searchQuery || statusFilter !== "all" ? "No projects match your filters." : "Start by forging your first project."}
+        <div
+          style={{
+            backgroundColor: "var(--bg-card)",
+            borderRadius: "14px",
+            padding: "3.5rem 2rem",
+            textAlign: "center",
+            border: "1px dashed var(--border-subtle)",
+          }}
+        >
+          <Sparkles size={36} style={{ color: "var(--text-muted)", marginBottom: "0.75rem" }} />
+          <h3 style={{ fontSize: "1.1rem", fontWeight: 800, marginBottom: "0.35rem", color: "var(--text-primary)" }}>
+            No projects found
+          </h3>
+          <p style={{ color: "var(--text-secondary)", fontSize: "0.85rem", maxWidth: "400px", margin: "0 auto 1.25rem auto" }}>
+            {searchQuery || statusFilter !== "all"
+              ? "No projects match your current filters."
+              : "Create your first project to start organizing deliverables."}
           </p>
-          <button onClick={handleCreateNew} style={{ backgroundColor: "var(--accent-blue)", color: "#00285d", padding: "0.65rem 1.4rem", borderRadius: "10px", fontWeight: 800, fontSize: "0.88rem" }}>+ Forge First Project</button>
+          <button
+            onClick={handleCreateNew}
+            style={{
+              backgroundColor: "var(--accent-blue)",
+              color: "#00285d",
+              padding: "0.55rem 1.2rem",
+              borderRadius: "9px",
+              fontWeight: 800,
+              fontSize: "0.85rem",
+              border: "none",
+              cursor: "pointer",
+            }}
+          >
+            + Create Project
+          </button>
         </div>
       ) : (
-        <div style={{ display: "flex", gap: "0", overflow: "hidden", borderRadius: "16px", border: isDetailOpen ? "1px solid var(--border-subtle)" : "none", backgroundColor: isDetailOpen ? "var(--bg-card)" : "transparent", minHeight: "420px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "0.85rem", alignItems: "start" }}>
+          {filteredProjects.map((project) => {
+            const isExpanded = expandedProjectIds.has(project.id);
+            const catConfig = SKILL_CATEGORY_MAP.get(project.skillCategory);
+            const catColor = catConfig?.color || "#4ae176";
+            const CatIcon = catConfig?.icon || Code2;
+            const statusInfo = STATUS_CONFIG[project.status] || STATUS_CONFIG["in_progress"];
 
-          {/* Left: Project Tile Bars / Collapsed Sidebar */}
-          <div style={{
-            width: isDetailOpen ? "320px" : "100%",
-            minWidth: isDetailOpen ? "320px" : "unset",
-            transition: "width 0.38s cubic-bezier(0.4, 0, 0.2, 1), min-width 0.38s cubic-bezier(0.4, 0, 0.2, 1)",
-            borderRight: isDetailOpen ? "1px solid var(--border-subtle)" : "none",
-            display: "flex",
-            flexDirection: "column",
-            overflow: "hidden",
-            backgroundColor: isDetailOpen ? "var(--bg-card)" : "transparent",
-          }}>
-            {/* List Header (only shown in sidebar mode) */}
-            {isDetailOpen && (
-              <div style={{ padding: "1rem 1.25rem", borderBottom: "1px solid var(--border-subtle)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span style={{ fontSize: "0.7rem", fontWeight: 800, color: "var(--text-muted)", letterSpacing: "0.1em", textTransform: "uppercase" }}>PROJECTS</span>
-                <span style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", backgroundColor: "var(--bg-card-high)", padding: "0.15rem 0.5rem", borderRadius: "6px" }}>{filteredProjects.length}</span>
-              </div>
-            )}
+            return (
+              <div
+                key={project.id}
+                style={{
+                  backgroundColor: "var(--bg-card)",
+                  borderRadius: "14px",
+                  border: "1px solid var(--border-subtle)",
+                  overflow: "hidden",
+                  transition: "border-color 0.2s ease, box-shadow 0.2s ease",
+                  boxShadow: isExpanded ? "0 4px 16px rgba(0,0,0,0.25)" : "0 1px 3px rgba(0,0,0,0.15)",
+                }}
+              >
+                {/* ── COLLAPSED ROW (Header: Clickable Anywhere) ── */}
+                <div
+                  onClick={() => toggleExpand(project.id)}
+                  style={{
+                    padding: "0.85rem 1.25rem",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "1rem",
+                    cursor: "pointer",
+                    userSelect: "none",
+                  }}
+                >
+                  {/* Left Side: Title & Technology Badge */}
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", minWidth: 0, flex: 1 }}>
+                    <div style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: catColor, flexShrink: 0 }} />
 
-            {/* Project Items */}
-            <div style={{
-              flex: 1,
-              overflowY: "auto",
-              overflowX: "hidden",
-              padding: isDetailOpen ? "0" : "0.25rem 0",
-              display: isDetailOpen ? "block" : "grid",
-              gridTemplateColumns: isDetailOpen ? "unset" : "repeat(auto-fill, minmax(280px, 1fr))",
-              gap: isDetailOpen ? "0" : "0.85rem",
-            }}>
-              {filteredProjects.map((proj) => {
-                const catConfig = SKILL_CATEGORY_MAP.get(proj.skillCategory);
-                const CatIcon = catConfig?.icon || Code2;
-                const catColor = catConfig?.color || "#4ae176";
-                const statusInfo = STATUS_CONFIG[proj.status] || STATUS_CONFIG["in_progress"];
-                const isActive = selectedProject?.id === proj.id;
-
-                /* ── SIDEBAR ROW (when detail panel is open) ── */
-                if (isDetailOpen) {
-                  return (
-                    <div
-                      key={proj.id}
-                      onClick={() => handleSelectProject(proj)}
+                    {/* Title */}
+                    <h4
                       style={{
-                        padding: "0.85rem 1rem 0.85rem 0",
-                        cursor: "pointer",
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "0.7rem",
-                        borderBottom: "1px solid var(--border-subtle)",
-                        backgroundColor: isActive ? "rgba(99, 102, 241, 0.08)" : "transparent",
-                        borderLeft: isActive ? `3px solid var(--accent-primary)` : `3px solid transparent`,
-                        paddingLeft: isActive ? "0.85rem" : "1.1rem",
-                        transition: "all 0.2s ease",
+                        fontSize: "0.95rem",
+                        fontWeight: 700,
+                        color: "var(--text-primary)",
+                        margin: 0,
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
                       }}
                     >
-                      <div style={{ width: "7px", height: "7px", borderRadius: "50%", backgroundColor: catColor, flexShrink: 0 }} />
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: "0.86rem", fontWeight: isActive ? 800 : 600, color: isActive ? "var(--text-primary)" : "var(--text-secondary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                          {proj.title}
-                        </div>
-                        <div style={{ fontSize: "0.67rem", color: "var(--text-muted)", marginTop: "0.15rem" }}>{catConfig?.name}</div>
-                      </div>
-                      <ChevronRight size={14} style={{ color: isActive ? "var(--accent-primary)" : "var(--text-muted)", opacity: isActive ? 1 : 0.4, flexShrink: 0, transform: isActive ? "translateX(1px)" : "none", transition: "all 0.2s ease" }} />
+                      {project.title}
+                    </h4>
+
+                    {/* Technology / Domain Badge */}
+                    <div
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "0.3rem",
+                        fontSize: "0.72rem",
+                        fontWeight: 700,
+                        color: catColor,
+                        backgroundColor: catConfig?.bgColor || "rgba(74, 225, 118, 0.12)",
+                        padding: "0.2rem 0.55rem",
+                        borderRadius: "6px",
+                        border: `1px solid ${catColor}20`,
+                        flexShrink: 0,
+                      }}
+                    >
+                      <CatIcon size={12} />
+                      <span>{catConfig?.name || project.skillCategory}</span>
                     </div>
-                  );
-                }
 
-                /* ── FULL TILE BAR (when no detail is open) ── */
-                return (
-                  <div
-                    key={proj.id}
-                    onClick={() => handleSelectProject(proj)}
-                    style={{
-                      position: "relative",
-                      backgroundColor: "var(--bg-card)",
-                      borderRadius: "14px",
-                      border: `1px solid var(--border-subtle)`,
-                      cursor: "pointer",
-                      overflow: "hidden",
-                      transition: "all 0.22s ease",
-                      boxShadow: "0 2px 10px -4px rgba(0,0,0,0.3)",
-                    }}
-                    onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.transform = "translateY(-2px)"; (e.currentTarget as HTMLElement).style.boxShadow = `0 8px 24px -8px ${catColor}40`; (e.currentTarget as HTMLElement).style.borderColor = catColor + "50"; }}
-                    onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.transform = ""; (e.currentTarget as HTMLElement).style.boxShadow = "0 2px 10px -4px rgba(0,0,0,0.3)"; (e.currentTarget as HTMLElement).style.borderColor = ""; }}
-                  >
-                    {/* Left accent bar */}
-                    <div style={{ position: "absolute", top: 0, left: 0, width: "3px", height: "100%", backgroundColor: catColor }} />
-
-                    <div style={{ padding: "0.6rem 1rem 0.6rem 1.25rem", display: "flex", alignItems: "center", gap: "0.65rem" }}>
-                      {/* Category badge */}
-                      <div style={{ display: "flex", alignItems: "center", gap: "0.3rem", fontSize: "0.7rem", fontWeight: 700, color: catColor, backgroundColor: catConfig?.bgColor, padding: "0.2rem 0.5rem", borderRadius: "6px", border: `1px solid ${catColor}25`, flexShrink: 0, whiteSpace: "nowrap" }}>
-                        <CatIcon size={12} /><span>{catConfig?.name || proj.skillCategory}</span>
-                      </div>
-
-                      {/* Title */}
-                      <h4 style={{ flex: 1, fontSize: "0.92rem", fontWeight: 700, color: "var(--text-primary)", margin: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                        {proj.title}
-                      </h4>
-
-                      {/* Status pill */}
-                      <span style={{ fontSize: "0.68rem", fontWeight: 700, color: statusInfo.color, backgroundColor: statusInfo.bg, padding: "0.18rem 0.5rem", borderRadius: "5px", border: `1px solid ${statusInfo.color}20`, flexShrink: 0, whiteSpace: "nowrap" }}>
-                        {statusInfo.label}
+                    {/* Main Tech Stack Badge (if available) */}
+                    {project.techStack && project.techStack.length > 0 && (
+                      <span
+                        style={{
+                          fontSize: "0.7rem",
+                          fontWeight: 600,
+                          backgroundColor: "var(--bg-card-high)",
+                          color: "var(--text-muted)",
+                          padding: "0.18rem 0.5rem",
+                          borderRadius: "5px",
+                          border: "1px solid var(--border-subtle)",
+                          flexShrink: 0,
+                        }}
+                      >
+                        {project.techStack[0]}
+                        {project.techStack.length > 1 ? ` +${project.techStack.length - 1}` : ""}
                       </span>
-
-                      <ChevronRight size={14} style={{ color: "var(--text-muted)", opacity: 0.45, flexShrink: 0 }} />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Right: Detail Panel (squeezes out from selection) */}
-          <div style={{
-            flex: isDetailOpen ? 1 : 0,
-            width: isDetailOpen ? "auto" : "0px",
-            opacity: isDetailOpen ? 1 : 0,
-            transition: "flex 0.35s cubic-bezier(0.4, 0, 0.2, 1), width 0.35s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.25s ease 0.1s",
-            overflow: "hidden",
-            display: "flex",
-            flexDirection: "column",
-          }}>
-            {selectedProject && (() => {
-              const proj = selectedProject;
-              const catConfig = SKILL_CATEGORY_MAP.get(proj.skillCategory);
-              const CatIcon = catConfig?.icon || Code2;
-              const catColor = catConfig?.color || "#4ae176";
-              const statusInfo = STATUS_CONFIG[proj.status] || STATUS_CONFIG["in_progress"];
-
-              return (
-                <div style={{ display: "flex", flexDirection: "column", height: "100%", minWidth: "400px" }}>
-                  {/* Detail Header */}
-                  <div style={{ padding: "1.25rem 1.5rem", borderBottom: "1px solid var(--border-subtle)", display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
-                    <div style={{ flex: 1 }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", fontSize: "0.72rem", fontWeight: 700, color: catColor, backgroundColor: catConfig?.bgColor, padding: "0.25rem 0.55rem", borderRadius: "7px", border: `1px solid ${catColor}25` }}>
-                          <CatIcon size={13} /><span>{catConfig?.name || proj.skillCategory}</span>
-                        </div>
-                        <span style={{ fontSize: "0.7rem", fontWeight: 700, color: statusInfo.color, backgroundColor: statusInfo.bg, padding: "0.2rem 0.5rem", borderRadius: "6px" }}>
-                          {statusInfo.label}
-                        </span>
-                      </div>
-                      <h3 style={{ fontSize: "1.35rem", fontWeight: 800, letterSpacing: "-0.02em", lineHeight: 1.25 }}>{proj.title}</h3>
-                    </div>
-                    <button onClick={() => { soundManager.playClick(); setSelectedProject(null); }} style={{ padding: "0.35rem", borderRadius: "8px", color: "var(--text-muted)", backgroundColor: "var(--bg-card-high)", border: "1px solid var(--border-subtle)", flexShrink: 0, marginLeft: "0.75rem" }}>
-                      <X size={16} />
-                    </button>
+                    )}
                   </div>
 
-                  {/* Detail Body (scrollable) */}
-                  <div style={{ flex: 1, overflowY: "auto", padding: "1.25rem 1.5rem", display: "flex", flexDirection: "column", gap: "1.5rem" }}>
+                  {/* Right Side: Status Badge & Chevron Icon */}
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexShrink: 0 }}>
+                    {/* Status Badge */}
+                    <span
+                      style={{
+                        fontSize: "0.7rem",
+                        fontWeight: 700,
+                        color: statusInfo.color,
+                        backgroundColor: statusInfo.bg,
+                        padding: "0.22rem 0.6rem",
+                        borderRadius: "6px",
+                        border: `1px solid ${statusInfo.color}25`,
+                      }}
+                    >
+                      {statusInfo.label}
+                    </span>
 
-                    {/* Description */}
-                    {proj.description && (
-                      <div>
-                        <div style={{ fontSize: "0.7rem", fontWeight: 800, color: "var(--text-muted)", letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: "0.5rem" }}>DESCRIPTION</div>
-                        <p style={{ fontSize: "0.9rem", color: "var(--text-secondary)", lineHeight: 1.6 }}>{proj.description}</p>
-                      </div>
-                    )}
-
-                    {/* Tech Stack */}
-                    {proj.techStack && proj.techStack.length > 0 && (
-                      <div>
-                        <div style={{ fontSize: "0.7rem", fontWeight: 800, color: "var(--text-muted)", letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: "0.5rem" }}>TECH STACK</div>
-                        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
-                          {proj.techStack.map((tech) => (
-                            <span key={tech} style={{ fontSize: "0.78rem", fontWeight: 600, backgroundColor: "rgba(99, 102, 241, 0.12)", color: "var(--accent-primary)", padding: "0.3rem 0.65rem", borderRadius: "7px", border: "1px solid rgba(99, 102, 241, 0.25)" }}>{tech}</span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Links */}
-                    {(proj.repoUrl || proj.liveUrl) && (
-                      <div>
-                        <div style={{ fontSize: "0.7rem", fontWeight: 800, color: "var(--text-muted)", letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: "0.5rem" }}>LINKS</div>
-                        <div style={{ display: "flex", gap: "0.65rem" }}>
-                          {proj.repoUrl && (
-                            <a href={proj.repoUrl} target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", fontSize: "0.82rem", fontWeight: 700, color: "var(--text-primary)", backgroundColor: "var(--bg-card-high)", padding: "0.5rem 0.9rem", borderRadius: "8px", border: "1px solid var(--border-color)", textDecoration: "none" }}>
-                              <GitBranch size={15} /><span>Repository</span>
-                            </a>
-                          )}
-                          {proj.liveUrl && (
-                            <a href={proj.liveUrl} target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", fontSize: "0.82rem", fontWeight: 700, color: "#00285d", backgroundColor: "var(--accent-blue)", padding: "0.5rem 0.9rem", borderRadius: "8px", textDecoration: "none" }}>
-                              <ExternalLink size={15} /><span>Live Demo</span>
-                            </a>
-                          )}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Metadata */}
-                    <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", display: "flex", alignItems: "center", gap: "0.35rem" }}>
-                      <Calendar size={13} />
-                      <span>Added {proj.createdAt ? new Date(proj.createdAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) : "Recently"}</span>
-                    </div>
-                  </div>
-
-                  {/* Detail Footer Actions */}
-                  <div style={{ padding: "1rem 1.5rem", borderTop: "1px solid var(--border-subtle)", display: "flex", justifyContent: "flex-end", gap: "0.6rem" }}>
-                    <button onClick={() => handleEditProject(proj)} style={{ display: "flex", alignItems: "center", gap: "0.35rem", padding: "0.5rem 1rem", borderRadius: "8px", fontSize: "0.82rem", fontWeight: 700, backgroundColor: "var(--bg-card-high)", color: "var(--text-secondary)", border: "1px solid var(--border-color)" }}>
-                      <Edit2 size={14} /><span>Edit</span>
-                    </button>
-                    <button onClick={() => { soundManager.playClick(); setShowConfirmDelete(true); }} style={{ display: "flex", alignItems: "center", gap: "0.35rem", padding: "0.5rem 1rem", borderRadius: "8px", fontSize: "0.82rem", fontWeight: 700, backgroundColor: "rgba(255, 179, 173, 0.12)", color: "var(--accent-red)", border: "1px solid rgba(255, 179, 173, 0.25)" }}>
-                      <Trash2 size={14} /><span>Delete</span>
-                    </button>
+                    {/* Chevron Icon (rotates 180deg when expanded) */}
+                    <ChevronDown
+                      size={18}
+                      style={{
+                        color: "var(--text-muted)",
+                        transform: isExpanded ? "rotate(180deg)" : "rotate(0deg)",
+                        transition: "transform 250ms cubic-bezier(0.4, 0, 0.2, 1)",
+                      }}
+                    />
                   </div>
                 </div>
-              );
-            })()}
-          </div>
+
+                {/* ── EXPANDED CONTENT PANEL (Smooth 250ms Animation) ── */}
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateRows: isExpanded ? "1fr" : "0fr",
+                    transition: "grid-template-rows 250ms cubic-bezier(0.4, 0, 0.2, 1)",
+                  }}
+                >
+                  <div style={{ overflow: "hidden" }}>
+                    <div
+                      style={{
+                        padding: "1.1rem 1.25rem 1.25rem 1.25rem",
+                        borderTop: "1px solid var(--border-subtle)",
+                        backgroundColor: "rgba(15, 23, 42, 0.25)",
+                        opacity: isExpanded ? 1 : 0,
+                        transform: isExpanded ? "translateY(0)" : "translateY(-6px)",
+                        transition: "opacity 250ms ease, transform 250ms ease",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "1.15rem",
+                      }}
+                    >
+                      {/* Project Description */}
+                      <div>
+                        <div style={{ fontSize: "0.68rem", fontWeight: 800, color: "var(--text-muted)", letterSpacing: "0.08em", marginBottom: "0.4rem" }}>
+                          DESCRIPTION
+                        </div>
+                        <p style={{ fontSize: "0.88rem", color: "var(--text-secondary)", lineHeight: 1.6, margin: 0 }}>
+                          {project.description || "No description specified for this project."}
+                        </p>
+                      </div>
+
+                      {/* Progress Bar Section */}
+                      <div>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.4rem" }}>
+                          <span style={{ fontSize: "0.68rem", fontWeight: 800, color: "var(--text-muted)", letterSpacing: "0.08em" }}>
+                            PROGRESS
+                          </span>
+                          <span style={{ fontSize: "0.75rem", fontWeight: 700, color: statusInfo.color }}>
+                            {statusInfo.progress}% ({statusInfo.label})
+                          </span>
+                        </div>
+                        <div style={{ width: "100%", height: "6px", backgroundColor: "rgba(255, 255, 255, 0.08)", borderRadius: "999px", overflow: "hidden" }}>
+                          <div
+                            style={{
+                              width: `${statusInfo.progress}%`,
+                              height: "100%",
+                              backgroundColor: catColor,
+                              borderRadius: "999px",
+                              transition: "width 300ms ease",
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Project Statistics & Tech Stack Tags */}
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: "0.65rem" }}>
+                        <div style={{ backgroundColor: "var(--bg-card-high)", padding: "0.65rem 0.85rem", borderRadius: "9px", border: "1px solid var(--border-subtle)" }}>
+                          <div style={{ fontSize: "0.65rem", color: "var(--text-muted)", fontWeight: 700, display: "flex", alignItems: "center", gap: "0.3rem" }}>
+                            <Cpu size={12} /> SKILL DOMAIN
+                          </div>
+                          <div style={{ fontSize: "0.82rem", fontWeight: 700, color: catColor, marginTop: "0.25rem" }}>
+                            {catConfig?.name || project.skillCategory}
+                          </div>
+                        </div>
+
+                        <div style={{ backgroundColor: "var(--bg-card-high)", padding: "0.65rem 0.85rem", borderRadius: "9px", border: "1px solid var(--border-subtle)" }}>
+                          <div style={{ fontSize: "0.65rem", color: "var(--text-muted)", fontWeight: 700, display: "flex", alignItems: "center", gap: "0.3rem" }}>
+                            <Activity size={12} /> TECH STACK COUNT
+                          </div>
+                          <div style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--text-primary)", marginTop: "0.25rem" }}>
+                            {project.techStack ? `${project.techStack.length} Technologies` : "None Listed"}
+                          </div>
+                        </div>
+
+                        <div style={{ backgroundColor: "var(--bg-card-high)", padding: "0.65rem 0.85rem", borderRadius: "9px", border: "1px solid var(--border-subtle)" }}>
+                          <div style={{ fontSize: "0.65rem", color: "var(--text-muted)", fontWeight: 700, display: "flex", alignItems: "center", gap: "0.3rem" }}>
+                            <Calendar size={12} /> CREATED / UPDATED
+                          </div>
+                          <div style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--text-primary)", marginTop: "0.25rem" }}>
+                            {project.createdAt ? new Date(project.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "Recently"}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Tech Stack Pills List */}
+                      {project.techStack && project.techStack.length > 0 && (
+                        <div>
+                          <div style={{ fontSize: "0.68rem", fontWeight: 800, color: "var(--text-muted)", letterSpacing: "0.08em", marginBottom: "0.45rem" }}>
+                            TECHNOLOGIES USED
+                          </div>
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+                            {project.techStack.map((tech) => (
+                              <span
+                                key={tech}
+                                style={{
+                                  fontSize: "0.75rem",
+                                  fontWeight: 600,
+                                  backgroundColor: "rgba(99, 102, 241, 0.1)",
+                                  color: "var(--accent-primary)",
+                                  padding: "0.22rem 0.6rem",
+                                  borderRadius: "6px",
+                                  border: "1px solid rgba(99, 102, 241, 0.2)",
+                                }}
+                              >
+                                {tech}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Footer Actions & External Links */}
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          paddingTop: "0.75rem",
+                          borderTop: "1px dashed var(--border-subtle)",
+                        }}
+                      >
+                        {/* Links */}
+                        <div style={{ display: "flex", gap: "0.6rem" }}>
+                          {project.repoUrl && (
+                            <a
+                              href={project.repoUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "0.35rem",
+                                fontSize: "0.78rem",
+                                fontWeight: 700,
+                                color: "var(--text-primary)",
+                                backgroundColor: "var(--bg-card-high)",
+                                padding: "0.4rem 0.75rem",
+                                borderRadius: "7px",
+                                border: "1px solid var(--border-subtle)",
+                                textDecoration: "none",
+                              }}
+                            >
+                              <GitBranch size={14} />
+                              <span>Repository</span>
+                            </a>
+                          )}
+                          {project.liveUrl && (
+                            <a
+                              href={project.liveUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "0.35rem",
+                                fontSize: "0.78rem",
+                                fontWeight: 700,
+                                color: "#00285d",
+                                backgroundColor: "var(--accent-blue)",
+                                padding: "0.4rem 0.75rem",
+                                borderRadius: "7px",
+                                textDecoration: "none",
+                              }}
+                            >
+                              <ExternalLink size={14} />
+                              <span>Live Demo</span>
+                            </a>
+                          )}
+                        </div>
+
+                        {/* Action Buttons: Edit / Delete */}
+                        <div style={{ display: "flex", gap: "0.5rem" }}>
+                          <button
+                            onClick={(e) => handleEditProject(e, project)}
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "0.35rem",
+                              padding: "0.4rem 0.75rem",
+                              borderRadius: "7px",
+                              fontSize: "0.78rem",
+                              fontWeight: 700,
+                              backgroundColor: "var(--bg-card-high)",
+                              color: "var(--text-secondary)",
+                              border: "1px solid var(--border-subtle)",
+                              cursor: "pointer",
+                            }}
+                          >
+                            <Edit2 size={13} />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              soundManager.playClick();
+                              setDeletingProjectId(project.id);
+                            }}
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "0.35rem",
+                              padding: "0.4rem 0.75rem",
+                              borderRadius: "7px",
+                              fontSize: "0.78rem",
+                              fontWeight: 700,
+                              backgroundColor: "rgba(255, 179, 173, 0.12)",
+                              color: "var(--accent-red)",
+                              border: "1px solid rgba(255, 179, 173, 0.2)",
+                              cursor: "pointer",
+                            }}
+                          >
+                            <Trash2 size={13} />
+                            <span>Delete</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
 
@@ -433,14 +715,14 @@ export default function ProjectsPage() {
         />
       )}
 
-      {selectedProject && (
+      {projectToDelete && (
         <ConfirmDialog
-          isOpen={showConfirmDelete}
+          isOpen={!!deletingProjectId}
           title="Delete Project"
-          message={`Are you sure you want to delete "${selectedProject.title}"? This action cannot be undone.`}
+          message={`Are you sure you want to delete "${projectToDelete.title}"? This action cannot be undone.`}
           confirmLabel="Delete Project"
-          onConfirm={() => handleDeleteProject(selectedProject.id)}
-          onCancel={() => setShowConfirmDelete(false)}
+          onConfirm={() => handleDeleteProject(projectToDelete.id)}
+          onCancel={() => setDeletingProjectId(null)}
         />
       )}
     </div>
