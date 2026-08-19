@@ -234,7 +234,7 @@ export default function ProjectsPage() {
               overflowX: "hidden",
               padding: isDetailOpen ? "0" : "0.25rem 0",
               display: isDetailOpen ? "block" : "grid",
-              gridTemplateColumns: isDetailOpen ? "unset" : "repeat(auto-fill, minmax(340px, 1fr))",
+              gridTemplateColumns: isDetailOpen ? "unset" : "repeat(auto-fill, minmax(280px, 1fr))",
               gap: isDetailOpen ? "0" : "0.85rem",
             }}>
               {filteredProjects.map((proj) => {
@@ -294,38 +294,25 @@ export default function ProjectsPage() {
                     onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.transform = ""; (e.currentTarget as HTMLElement).style.boxShadow = "0 2px 10px -4px rgba(0,0,0,0.3)"; (e.currentTarget as HTMLElement).style.borderColor = ""; }}
                   >
                     {/* Left accent bar */}
-                    <div style={{ position: "absolute", top: 0, left: 0, width: "4px", height: "100%", backgroundColor: catColor, borderRadius: "14px 0 0 14px" }} />
+                    <div style={{ position: "absolute", top: 0, left: 0, width: "3px", height: "100%", backgroundColor: catColor }} />
 
-                    <div style={{ padding: "1.15rem 1.25rem 1.15rem 1.5rem" }}>
-                      {/* Top row: category + status */}
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.65rem" }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.72rem", fontWeight: 700, color: catColor, backgroundColor: catConfig?.bgColor, padding: "0.25rem 0.6rem", borderRadius: "7px", border: `1px solid ${catColor}25` }}>
-                          <CatIcon size={13} /><span>{catConfig?.name || proj.skillCategory}</span>
-                        </div>
-                        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                          <span style={{ fontSize: "0.7rem", fontWeight: 700, color: statusInfo.color, backgroundColor: statusInfo.bg, padding: "0.2rem 0.55rem", borderRadius: "6px", border: `1px solid ${statusInfo.color}25` }}>
-                            {statusInfo.label}
-                          </span>
-                          <ChevronRight size={15} style={{ color: "var(--text-muted)", opacity: 0.5 }} />
-                        </div>
+                    <div style={{ padding: "0.6rem 1rem 0.6rem 1.25rem", display: "flex", alignItems: "center", gap: "0.65rem" }}>
+                      {/* Category badge */}
+                      <div style={{ display: "flex", alignItems: "center", gap: "0.3rem", fontSize: "0.7rem", fontWeight: 700, color: catColor, backgroundColor: catConfig?.bgColor, padding: "0.2rem 0.5rem", borderRadius: "6px", border: `1px solid ${catColor}25`, flexShrink: 0, whiteSpace: "nowrap" }}>
+                        <CatIcon size={12} /><span>{catConfig?.name || proj.skillCategory}</span>
                       </div>
 
                       {/* Title */}
-                      <h4 style={{ fontSize: "1.05rem", fontWeight: 800, letterSpacing: "-0.01em", color: "var(--text-primary)", marginBottom: "0.45rem", lineHeight: 1.3 }}>
+                      <h4 style={{ flex: 1, fontSize: "0.92rem", fontWeight: 700, color: "var(--text-primary)", margin: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                         {proj.title}
                       </h4>
 
-                      {/* Tech stack chips (first 4 only) */}
-                      {proj.techStack && proj.techStack.length > 0 && (
-                        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem" }}>
-                          {proj.techStack.slice(0, 4).map((tech) => (
-                            <span key={tech} style={{ fontSize: "0.7rem", fontWeight: 600, backgroundColor: "var(--bg-card-high)", color: "var(--text-muted)", padding: "0.18rem 0.5rem", borderRadius: "5px", border: "1px solid var(--border-subtle)" }}>{tech}</span>
-                          ))}
-                          {proj.techStack.length > 4 && (
-                            <span style={{ fontSize: "0.7rem", fontWeight: 600, color: "var(--text-muted)" }}>+{proj.techStack.length - 4} more</span>
-                          )}
-                        </div>
-                      )}
+                      {/* Status pill */}
+                      <span style={{ fontSize: "0.68rem", fontWeight: 700, color: statusInfo.color, backgroundColor: statusInfo.bg, padding: "0.18rem 0.5rem", borderRadius: "5px", border: `1px solid ${statusInfo.color}20`, flexShrink: 0, whiteSpace: "nowrap" }}>
+                        {statusInfo.label}
+                      </span>
+
+                      <ChevronRight size={14} style={{ color: "var(--text-muted)", opacity: 0.45, flexShrink: 0 }} />
                     </div>
                   </div>
                 );
