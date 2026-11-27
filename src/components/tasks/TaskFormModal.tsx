@@ -83,12 +83,8 @@ export default function TaskFormModal({
       };
 
       if (taskScope === "yearly") {
-        body.yearScope = yearScope;
-        if (yearScope === "3rd-year") {
-          body.dueDate = "2027-07-31";
-        } else {
-          body.dueDate = "2028-07-31";
-        }
+        body.yearScope = null;
+        body.dueDate = dueDate;
       } else if (taskScope === "monthly") {
         body.monthScope = monthScope;
       } else {
@@ -256,32 +252,21 @@ export default function TaskFormModal({
           {taskScope === "yearly" && (
             <div>
               <label style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", marginBottom: "0.4rem", display: "block" }}>
-                ACADEMIC YEAR
+                TARGET DATE
               </label>
-              <div style={{ display: "flex", gap: "0.5rem" }}>
-                {[
-                  { id: "3rd-year", label: "3rd Year" },
-                  { id: "4th-year", label: "4th Year" },
-                ].map((yr) => (
-                  <button
-                    key={yr.id}
-                    type="button"
-                    onClick={() => setYearScope(yr.id)}
-                    style={{
-                      flex: 1,
-                      padding: "0.55rem",
-                      borderRadius: "8px",
-                      fontSize: "0.8rem",
-                      fontWeight: 700,
-                      backgroundColor: yearScope === yr.id ? "var(--accent-blue)" : "var(--bg-card)",
-                      color: yearScope === yr.id ? "#00285d" : "var(--text-secondary)",
-                      border: yearScope === yr.id ? "none" : "1px solid var(--border-color)",
-                    }}
-                  >
-                    {yr.label}
-                  </button>
-                ))}
-              </div>
+              <input
+                type="date"
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
+                style={{
+                  width: "100%",
+                  padding: "0.65rem 0.85rem",
+                  borderRadius: "8px",
+                  border: "1px solid var(--border-color)",
+                  backgroundColor: "var(--bg-primary)",
+                  color: "var(--text-primary)",
+                }}
+              />
             </div>
           )}
 

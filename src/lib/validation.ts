@@ -16,7 +16,7 @@ export const createTaskSchema = z.object({
     .default("coding"),
   type: z.enum(["task", "habit", "event"]).default("task"),
   taskScope: z.enum(["daily", "monthly", "yearly"]).default("daily"),
-  yearScope: z.enum(["3rd-year", "4th-year"]).nullable().optional(),
+  yearScope: z.string().nullable().optional(),
   deadlineType: z.enum(["by", "on"]).default("by"),
   monthScope: z
     .string()

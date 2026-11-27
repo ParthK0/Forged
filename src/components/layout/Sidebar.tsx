@@ -7,7 +7,6 @@ import {
   Calendar,
   CalendarDays,
   BarChart3,
-  Target,
   Layout,
   LayoutDashboard,
   Volume2,
@@ -26,7 +25,6 @@ const navItems = [
   { name: "Monthly Habits", path: "/monthly-plan", icon: CalendarDays },
   { name: "Yearly Goals", path: "/yearly", icon: Milestone },
   { name: "Analytics", path: "/analytics", icon: BarChart3 },
-  { name: "Visual Canvas", path: "/boards", icon: Target },
 ];
 
 export default function Sidebar() {

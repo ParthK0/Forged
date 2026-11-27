@@ -31,7 +31,7 @@ function isAuthRateLimited(ip: string, limit = 5, windowMs = 15 * 60 * 1000): bo
   return record.count > limit;
 }
 
-export function middleware(req: NextRequest) {
+export function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
   // Skip static assets, favicon, and Next.js internals

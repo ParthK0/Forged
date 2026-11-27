@@ -3,16 +3,16 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 
-export default function GoalsPageRedirect() {
+export default function GoalsRedirectPage() {
   const router = useRouter();
 
   useEffect(() => {
-    router.replace("/boards");
+    router.replace("/yearly");
   }, [router]);
 
   return (
-    <div style={{ padding: "3rem 0", textAlign: "center", color: "var(--text-muted)" }}>
-      Redirecting to Visual Canvas...
+    <div style={{ padding: "2rem", color: "var(--text-muted)" }}>
+      Redirecting...
     </div>
   );
 }
